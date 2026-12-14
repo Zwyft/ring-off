@@ -1119,17 +1119,20 @@ def write_baseus_env(account: str, password: str, region: str) -> None:
         raise BaseusEnvError(f"{BASEUS_ENV_FILE} is not mounted")
     values = {"BASEUS_ACCOUNT": account, "BASEUS_PASSWORD": password,
               "BASEUS_REGION": region}
-    lines = BASEUS_ENV_FILE.read_text().splitlines()
+    stamp = f"# account saved {datetime.now(timezone.utc).isoformat(timespec='seconds')}"
     written = set()
     out: list[str] = []
-    for line in lines:
+    for line in BASEUS_ENV_FILE.read_text().splitlines():
         key = line.split("=", 1)[0].strip()
         if key in values:
             out.append(f"{key}={values[key]}")
             written.add(key)
-        else:
+        elif not line.startswith("# account saved "):
             out.append(line)
     out.extend(f"{key}={value}" for key, value in values.items() if key not in written)
+    # The stamp also makes the file change when the account is saved again with
+    # the same values, so the bridge always reloads it.
+    out.append(stamp)
     BASEUS_ENV_FILE.write_text("\n".join(out) + "\n")
     os.chmod(BASEUS_ENV_FILE, 0o600)
 
@@ -1176,7 +1179,10 @@ async def baseus_login(req: BaseusLoginRequest):
     settings["baseus_terms_accepted"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     save_settings(settings)
 
-    return {"success": True, "region": region, "cameras": cameras}
+    # The bridge watches this file and restarts itself when it changes, so the
+    # new account applies within a few seconds without a manual restart.
+    return {"success": True, "region": region, "cameras": cameras,
+            "bridge": "restarts with the new account within a few seconds"}
 
 
 # ── Status ────────────────────────────────────────────────────────────────────

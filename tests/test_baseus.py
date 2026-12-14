@@ -29,12 +29,14 @@ def cloud(app, monkeypatch):
     """Records the call and answers like a successful Baseus sign-in."""
     seen = {}
 
-    def fake(account, password, region="US", country_code="1", timeout=25.0):
+    def fake(account, password, region="US"):
         seen.update(account=account, password=password, region=region)
         return "US", ["Jake's Room", "Garage"]
 
     monkeypatch.setattr(app.baseus_cloud, "login_and_list_cameras", fake)
     return seen
+
+
 
 
 def post_login(app, **overrides):
@@ -70,7 +72,8 @@ def test_a_sign_in_saves_the_account_and_the_bridge_file(app, baseus_env, cloud)
 
     assert response.status_code == 200
     assert response.json() == {"success": True, "region": "US",
-                               "cameras": ["Jake's Room", "Garage"]}
+                               "cameras": ["Jake's Room", "Garage"],
+                               "bridge": "restarts with the new account within a few seconds"}
 
     stored = app.load_settings()
     assert stored["baseus_account"] == "jake@example.com"
@@ -106,6 +109,14 @@ def test_an_unwritable_bridge_file_fails_the_sign_in(app, baseus_env, monkeypatc
     assert response.status_code == 500
     assert "could not be written" in response.json()["detail"]
     assert app.load_settings().get("baseus_account", "") == ""
+
+
+def test_the_answer_says_the_bridge_picks_the_account_up(app, baseus_env, cloud):
+    """The bridge watches its env file, so the wizard must not claim a restart."""
+    response = post_login(app)
+
+    assert response.status_code == 200
+    assert "restarts with the new account" in response.json()["bridge"]
 
 
 def test_a_missing_bridge_client_is_reported(app, baseus_env, tmp_path, monkeypatch):

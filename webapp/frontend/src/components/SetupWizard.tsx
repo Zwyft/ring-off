@@ -186,7 +186,7 @@ function RingStep({ onNext }: { onNext: () => void }) {
 // ── Step 3: discovery ─────────────────────────────────────────────────────────
 
 function BaseusStep({ onNext }: { onNext: () => void }) {
-  const [cameras, setCameras] = useState<string[] | null>(null)
+  const [saved, setSaved] = useState<{ cameras: string[]; bridge: string } | null>(null)
 
   return (
     <div className="space-y-4">
@@ -198,16 +198,22 @@ function BaseusStep({ onNext }: { onNext: () => void }) {
         </p>
       </div>
 
-      {cameras === null ? (
-        <BaseusAuthForm onSuccess={setCameras} onSkip={onNext} />
+      {saved === null ? (
+        <BaseusAuthForm
+          onSuccess={(cameras, bridge) => setSaved({ cameras, bridge })}
+          onSkip={onNext}
+        />
       ) : (
         <div className="space-y-4">
           <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-4 py-3">
             <p className="text-sm font-medium">Signed in to Baseus</p>
             <p className="text-xs text-muted-foreground mt-1">
-              {cameras.length === 0
+              {saved.cameras.length === 0
                 ? 'No cameras found on this account.'
-                : `${cameras.length} camera${cameras.length !== 1 ? 's' : ''}: ${cameras.join(', ')}`}
+                : `${saved.cameras.length} camera${saved.cameras.length !== 1 ? 's' : ''}: ${saved.cameras.join(', ')}`}
+            </p>
+            <p className="text-xs text-muted-foreground mt-1">
+              Camera bridge: {saved.bridge}
             </p>
           </div>
           <p className="text-xs text-muted-foreground">

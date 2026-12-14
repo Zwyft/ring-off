@@ -6,7 +6,7 @@ import { Label } from '@/components/ui/label'
 import { api } from '@/lib/api'
 
 interface Props {
-  onSuccess: (cameras: string[]) => void
+  onSuccess: (cameras: string[], bridge: string) => void
   onSkip?: () => void
 }
 
@@ -31,11 +31,11 @@ export default function BaseusAuthForm({ onSuccess, onSkip }: Props) {
     setLoading(true)
     setError('')
     try {
-      const res = await api.post<{ success: boolean; cameras: string[] }>(
+      const res = await api.post<{ success: boolean; cameras: string[]; bridge: string }>(
         '/api/baseus/login',
         { account, password, region, accept_terms: accepted },
       )
-      onSuccess(res.cameras ?? [])
+      onSuccess(res.cameras ?? [], res.bridge ?? '')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed')
     } finally {
