@@ -1,0 +1,47 @@
+# ── Baseus cameras ────────────────────────────────────────────────────────────
+#
+# Optional. This connects Ring Off to a separate Baseus bridge
+# (https://github.com/pickeld/baseus-cam-bridge, folder given by
+# BASEUS_STACK_DIR, default ../baseus-stack).
+#
+# The setup wizard asks for the Baseus account and writes it into the bridge's
+# .env. Three settings make that work:
+#
+#   build         the webapp is built from ./webapp, because the Baseus sign-in
+#                 step is not in the released image
+#   .env mount    the wizard writes the account where the bridge reads it
+#   src mount     the wizard signs in with the bridge's own cloud client instead
+#                 of keeping a copy of the login and the app keys
+#
+# Use it next to the project's own files:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.override.yml \
+#     -f docker-compose.baseus.yml up -d
+#
+# Compose loads docker-compose.override.yml by itself only when no -f is
+# given, so name it here as well. (include: cannot be used from
+# docker-compose.override.yml: it redefines the webapp service, and Compose
+# rejects that as a conflict.)
+#
+# Set BASEUS_STACK_DIR when the bridge is not next to this folder:
+#
+#   BASEUS_STACK_DIR=/srv/baseus-stack docker compose -f docker-compose.yml \
+#     -f docker-compose.override.yml -f docker-compose.baseus.yml up -d
+#
+# Without the bridge, the rest of Ring Off works unchanged; the wizard's Baseus
+# step then reports that the client is not mounted.
+
+services:
+  webapp:
+    build:
+      context: ./webapp
+    image: ring-off-webapp:local
+    volumes:
+      # The bridge's own environment file: the wizard writes the Baseus account
+      # here and the bridge reloads itself when it changes.
+      - ${BASEUS_STACK_DIR:-../baseus-stack}/.env:/baseus/.env
+      # The bridge's source, read-only: one Baseus client for both programs.
+      - ${BASEUS_STACK_DIR:-../baseus-stack}/src:/baseus-bridge:ro
+    environment:
+      - BASEUS_ENV_FILE=/baseus/.env
+      - BASEUS_BRIDGE_SOURCE=/baseus-bridge

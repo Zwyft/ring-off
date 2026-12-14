@@ -213,6 +213,35 @@ docker compose restart go2rtc webapp
 
 ---
 
+## Baseus cameras (optional)
+
+Ring Off can also show Baseus X1 Pro cameras, through a separate bridge
+([baseus-cam-bridge](https://github.com/pickeld/baseus-cam-bridge)). Build that
+project first: it serves each camera as RTSP, and Ring Off pulls those streams.
+
+`docker-compose.baseus.yml` in this repository holds the three settings the
+sign-in needs: a local webapp build, the bridge's `.env` mounted so the wizard
+can write the account, and the bridge's source mounted read-only so the wizard
+signs in with the bridge's own cloud client.
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.override.yml \
+  -f docker-compose.baseus.yml up -d
+```
+
+Name `docker-compose.override.yml` here as well: Compose loads it by itself
+only when no `-f` is given. Set `BASEUS_STACK_DIR` if the bridge is not in
+`../baseus-stack`:
+
+```bash
+BASEUS_STACK_DIR=/srv/baseus-stack docker compose -f docker-compose.yml \
+  -f docker-compose.override.yml -f docker-compose.baseus.yml up -d
+```
+
+Then sign in from the setup wizard: **Settings → Run setup again → Baseus**. The
+account is saved in the bridge's `.env` and the bridge restarts itself to use
+it. Baseus video quality and reliability still depend on that project.
+
 ## Configuration
 
 ### Environment variables
