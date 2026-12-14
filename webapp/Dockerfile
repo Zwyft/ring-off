@@ -22,6 +22,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY main.py .
+COPY baseus_cloud.py .
 COPY --from=frontend /version.txt ./version.txt
 COPY --from=frontend /frontend/dist ./static
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8080"]

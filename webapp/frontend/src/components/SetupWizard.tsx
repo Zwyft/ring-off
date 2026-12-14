@@ -7,15 +7,17 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import RingAuthForm from '@/components/RingAuthForm'
+import BaseusAuthForm from '@/components/BaseusAuthForm'
 import CameraEditor from '@/components/CameraEditor'
 import { api } from '@/lib/api'
 import type { Discovered, Preflight, PreflightCheck, Settings } from '@/types'
 
-type Step = 'preflight' | 'ring' | 'discovery' | 'cameras' | 'alerts' | 'done'
+type Step = 'preflight' | 'ring' | 'baseus' | 'discovery' | 'cameras' | 'alerts' | 'done'
 
 const STEPS: { key: Step; label: string }[] = [
   { key: 'preflight', label: 'Checks' },
   { key: 'ring',      label: 'Ring' },
+  { key: 'baseus',    label: 'Baseus' },
   { key: 'discovery', label: 'Devices' },
   { key: 'cameras',   label: 'Cameras' },
   { key: 'alerts',    label: 'Alerts' },
@@ -28,7 +30,9 @@ interface Props {
 }
 
 export default function SetupWizard({ onFinished, ringAlreadyAuthenticated }: Props) {
-  const [step, setStep] = useState<Step>(ringAlreadyAuthenticated ? 'discovery' : 'preflight')
+  // An install that already has Ring goes straight to the Baseus step: that is
+  // the only sign-in such an install has not done yet.
+  const [step, setStep] = useState<Step>(ringAlreadyAuthenticated ? 'baseus' : 'preflight')
 
   const finish = async (password: string) => {
     if (password) {
@@ -80,7 +84,8 @@ export default function SetupWizard({ onFinished, ringAlreadyAuthenticated }: Pr
 
         <div className="rounded-xl border border-border bg-card p-6 shadow-2xl">
           {step === 'preflight' && <PreflightStep onNext={() => setStep('ring')} />}
-          {step === 'ring' && <RingStep onNext={() => setStep('discovery')} />}
+          {step === 'ring' && <RingStep onNext={() => setStep('baseus')} />}
+          {step === 'baseus' && <BaseusStep onNext={() => setStep('discovery')} />}
           {step === 'discovery' && <DiscoveryStep onNext={() => setStep('cameras')} />}
           {step === 'cameras' && <CameraStep onNext={() => setStep('alerts')} />}
           {step === 'alerts' && <AlertsStep onNext={() => setStep('done')} />}
@@ -179,6 +184,42 @@ function RingStep({ onNext }: { onNext: () => void }) {
 }
 
 // ── Step 3: discovery ─────────────────────────────────────────────────────────
+
+function BaseusStep({ onNext }: { onNext: () => void }) {
+  const [cameras, setCameras] = useState<string[] | null>(null)
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h2 className="font-medium">Sign in to Baseus</h2>
+        <p className="text-xs text-muted-foreground mt-1">
+          The same account you use in the Baseus Security app. Optional — skip it
+          if you only have Ring cameras.
+        </p>
+      </div>
+
+      {cameras === null ? (
+        <BaseusAuthForm onSuccess={setCameras} onSkip={onNext} />
+      ) : (
+        <div className="space-y-4">
+          <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-4 py-3">
+            <p className="text-sm font-medium">Signed in to Baseus</p>
+            <p className="text-xs text-muted-foreground mt-1">
+              {cameras.length === 0
+                ? 'No cameras found on this account.'
+                : `${cameras.length} camera${cameras.length !== 1 ? 's' : ''}: ${cameras.join(', ')}`}
+            </p>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            The account is saved for the camera bridge. Baseus video still has to
+            work before these cameras show on the dashboard.
+          </p>
+          <Button onClick={onNext} className="w-full">Continue</Button>
+        </div>
+      )}
+    </div>
+  )
+}
 
 function DiscoveryStep({ onNext }: { onNext: () => void }) {
   const [found, setFound] = useState<Discovered | null>(null)
