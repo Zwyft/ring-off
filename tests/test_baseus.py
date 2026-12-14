@@ -77,8 +77,8 @@ def test_a_sign_in_saves_the_account_and_the_bridge_file(app, baseus_env, cloud)
 
     stored = app.load_settings()
     assert stored["baseus_account"] == "jake@example.com"
-    assert stored["baseus_password"] == "hunter2"
     assert stored["baseus_region"] == "US"
+    assert "baseus_password" not in stored, "the password belongs in the bridge file only"
     assert stored["baseus_terms_accepted"], "the acceptance time must be recorded"
 
     written = baseus_env.read_text()

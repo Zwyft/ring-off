@@ -135,7 +135,6 @@ SETTINGS_DEFAULTS: dict = {
     "notify_on_connection_lost": True,
     "app_password_hash":         "",
     "baseus_account":            "",
-    "baseus_password":           "",
     "baseus_region":             "US",
     "baseus_terms_accepted":     "",
     "setup_complete":            False,
@@ -1141,7 +1140,7 @@ def write_baseus_env(account: str, password: str, region: str) -> None:
 async def baseus_state():
     settings = load_settings()
     return {
-        "configured":     bool(settings.get("baseus_account") and settings.get("baseus_password")),
+        "configured":     bool(settings.get("baseus_account")),
         "account":        settings.get("baseus_account", ""),
         "region":         settings.get("baseus_region", "US"),
         "terms_accepted": settings.get("baseus_terms_accepted", ""),
@@ -1172,9 +1171,11 @@ async def baseus_login(req: BaseusLoginRequest):
             "docker-compose.override.yml and try again."
         )) from err
 
+    # The password is not kept here: the bridge's env file holds it, and one
+    # copy of a password is one place to protect.
     settings = load_settings()
+    settings.pop("baseus_password", None)
     settings["baseus_account"] = req.account.strip()
-    settings["baseus_password"] = req.password
     settings["baseus_region"] = region
     settings["baseus_terms_accepted"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     save_settings(settings)
