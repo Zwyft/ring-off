@@ -21,6 +21,7 @@ const ZONE_COUNT = 50
 // plus 2 top zones. Each 50 ms frame lights exactly one side zone.
 const GRID_COLS = 8
 const GRID_ROWS = 6
+const SIDE_HEIGHT = 1.67
 const SIDE_ZONE_COUNT = GRID_COLS * GRID_ROWS
 const FIREFLY_FRAME_MS = 50
 const FIREFLY_SPEED = 128
@@ -36,6 +37,10 @@ function clamp(value: number, lo = 0, hi = 1) {
 
 function fract(value: number) {
   return value - Math.floor(value)
+}
+
+function mod(value: number, divisor: number) {
+  return ((value % divisor) + divisor) % divisor
 }
 
 function smoothstep(a: number, b: number, x: number) {
@@ -80,9 +85,12 @@ function fireflyFrame(elapsedMs: number) {
 }
 
 type ByteRgb = [number, number, number]
-type ScriptEffectKind = 'firefly' | 'heart' | 'smile' | 'campfire' | 'coals' | 'rainbow-spin' | 'icefire' | 'lava'
+type ScriptEffectKind = 'firefly' | 'heart' | 'smile' | 'campfire' | 'coals' | 'rainbow-spin' | 'icefire' | 'lava' | 'lightning' | 'autumn' | 'halo' | 'twinkle'
 
 const COALS_FRAME_MS = 24
+const LIGHTNING_FRAME_MS = 30
+const AUTUMN_FRAME_MS = 80
+const HALO_FRAME_MS = 50
 const CAMPFIRE_FRAME_MS = 24
 const RAINBOW_SPIN_FRAME_MS = 24
 const RAINBOW_SPIN_SPEED = 255
@@ -119,6 +127,43 @@ const ICEFIRE_PALETTE: [number, ByteRgb][] = [
   [255, [0, 123, 255]],
 ]
 
+const TWINKLE_PALETTE: [number, ByteRgb][] = [
+  [0, [184, 4, 0]],
+  [60, [184, 4, 0]],
+  [65, [144, 44, 2]],
+  [125, [144, 44, 2]],
+  [130, [4, 96, 2]],
+  [190, [4, 96, 2]],
+  [195, [7, 7, 88]],
+  [255, [7, 7, 88]],
+]
+
+const AUTUMN_COLORS: ByteRgb[] = [
+  [255, 160, 30],
+  [255, 100, 10],
+  [255, 70, 5],
+  [255, 180, 40],
+  [220, 80, 10],
+  [255, 130, 20],
+]
+
+const HALO_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 140, 0]],
+  [19, [255, 140, 0]],
+  [39, [255, 140, 0]],
+  [58, [255, 153, 0]],
+  [78, [255, 153, 0]],
+  [98, [255, 153, 0]],
+  [117, [255, 166, 0]],
+  [137, [255, 179, 0]],
+  [156, [255, 179, 0]],
+  [176, [255, 179, 0]],
+  [196, [255, 184, 54]],
+  [215, [255, 184, 54]],
+  [235, [255, 184, 54]],
+  [255, [255, 184, 54]],
+]
+
 function scriptEffectKindFor(name: string): ScriptEffectKind | null {
   switch (name.trim().toLowerCase()) {
     case 'firefly': return 'firefly'
@@ -129,6 +174,10 @@ function scriptEffectKindFor(name: string): ScriptEffectKind | null {
     case 'rainbow spin': return 'rainbow-spin'
     case 'icefire': return 'icefire'
     case 'lava': return 'lava'
+    case 'lightning': return 'lightning'
+    case 'autumn': return 'autumn'
+    case 'halo': return 'halo'
+    case 'twinkle': return 'twinkle'
     default: return null
   }
 }
@@ -281,17 +330,107 @@ export class LavaSim {
   }
 }
 
+export function autumnFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Autumn LScript (80 ms frames).
+  const frameIndex = Math.floor(elapsedMs / AUTUMN_FRAME_MS)
+  const gradientHeight = 40
+  const offset = mod(-1 - frameIndex, gradientHeight)
+  const count = AUTUMN_COLORS.length
+  const seg = gradientHeight / (count - 1)
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const y = mod(mod(index, GRID_ROWS) - offset, gradientHeight)
+    let i = Math.floor(y / seg) + 1
+    if (i >= count) i = count - 1
+    const t = (y % seg) / seg
+    const a = AUTUMN_COLORS[i - 1]
+    const b = AUTUMN_COLORS[i]
+    colors[index] = [
+      Math.floor(lerp(a[0], b[0], t)) / 255,
+      Math.floor(lerp(a[1], b[1], t)) / 255,
+      Math.floor(lerp(a[2], b[2], t)) / 255,
+    ]
+  }
+  return colors
+}
+
+export function haloFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Halo LScript (50 ms frames, default intensity 100).
+  const frameMs = Math.floor(elapsedMs / HALO_FRAME_MS) * HALO_FRAME_MS
+  const scale = 100 + 2
+  const t = frameMs * 0.01
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const x = Math.floor(index / GRID_ROWS)
+    const y = index % GRID_ROWS
+    const noise = (Math.sin((x * scale + t) * 0.05) + Math.sin((y * scale + t) * 0.05)) * 0.5
+    const z = clamp(Math.floor((noise + 1) * 127.5), 0, 255)
+    const [r, g, b] = paletteColorBytes(HALO_PALETTE, z)
+    colors[index] = [r / 255, g / 255, b / 255]
+  }
+  return colors
+}
+
+export class LightningSim {
+  private readonly pixels: number[] = new Array(ZONE_COUNT).fill(0)
+  private readonly delayFactor: number
+  private readonly resetDelayFactor = 500
+  private readonly fade = 15
+  private readonly boltMin = Math.floor(ZONE_COUNT / 12)
+  private readonly boltMax = Math.ceil(ZONE_COUNT / 5)
+  private x = 0
+  private timer = 0
+  private lastPts = 0
+
+  constructor(speed = 9) {
+    // AiDot Lightning default speed 9, 30 ms frames.
+    let s = speed
+    if (s < 0 || s > 10) s = 10
+    this.delayFactor = ((s - 0) * (100 - 2000)) / (10 - 0) + 2000
+  }
+
+  tick(ptsMs: number): RGB[] {
+    if (ptsMs < this.lastPts) this.lastPts = ptsMs
+    const delta = ptsMs - this.lastPts
+    this.lastPts = ptsMs
+    for (let i = 0; i < ZONE_COUNT; i++) {
+      this.pixels[i] = this.pixels[i] - (this.pixels[i] * this.fade * (delta / 1000))
+    }
+    this.timer -= delta
+    if (this.timer <= 0) {
+      let boltSize = this.boltMin + randInt(1, this.boltMax - this.boltMin)
+      while (boltSize > 0 && this.x < ZONE_COUNT) {
+        this.pixels[this.x] = 1
+        this.x += 1
+        boltSize -= 1
+      }
+      this.timer = randInt(1, Math.floor(this.delayFactor / 5)) + this.delayFactor
+      if (this.x >= ZONE_COUNT) {
+        this.x = 0
+        this.timer = randInt(1, this.resetDelayFactor) + this.resetDelayFactor / 3
+      }
+    }
+    return this.pixels.map(v => {
+      const c = clamp(v)
+      return [c, c, c] as RGB
+    })
+  }
+}
+
 export class CoalsSim {
   private data: { flag: number; r: number; g: number; b: number }[]
   private fadeUpAmount: number
   private fadeDownAmount: number
   private intensity: number
+  private readonly palette: [number, ByteRgb][]
 
-  constructor(speed = 128, brightness = 127, intensity = 200) {
+  constructor(speed = 128, brightness = 127, intensity = 200, palette: [number, ByteRgb][] = COALS_PALETTE) {
     // AiDot Coals defaults: brightness 127, speed 128, intensity 200.
+    // Twinkle uses the same script with its own multicolor palette.
     this.fadeUpAmount = brightness > 28 ? (8 + speed) >> 2 : 68 - brightness
     this.fadeDownAmount = brightness > 28 ? (8 + speed) >> 3 : 68 - brightness
     this.intensity = intensity
+    this.palette = palette
     this.data = Array.from({ length: ZONE_COUNT }, () => ({ flag: 0, r: 0, g: 0, b: 0 }))
   }
 
@@ -304,7 +443,7 @@ export class CoalsSim {
         const index = randInt(0, ZONE_COUNT - 1)
         const cell = this.data[index]
         if (cell.flag === 0 && cell.r === 0 && cell.g === 0 && cell.b === 0) {
-          const [r, g, b] = paletteColorBytes(COALS_PALETTE, randInt(0, 255))
+          const [r, g, b] = paletteColorBytes(this.palette, randInt(0, 255))
           cell.flag = 1
           cell.r = r
           cell.g = g
@@ -1055,7 +1194,7 @@ export default function LightPreview3D(props: Props) {
       new THREE.Vector2(0.43, 0.0),
       new THREE.Vector2(0.482, 0.025),
       new THREE.Vector2(0.5, 0.095),
-      new THREE.Vector2(0.5, 1.67),
+      new THREE.Vector2(0.5, SIDE_HEIGHT),
       new THREE.Vector2(0.49, 1.755),
       new THREE.Vector2(0.452, 1.815),
       new THREE.Vector2(0.375, 1.847),
@@ -1063,16 +1202,46 @@ export default function LightPreview3D(props: Props) {
       new THREE.Vector2(0.0, 1.865),
     ]
     const diffuserGeometry = new THREE.LatheGeometry(diffuserProfile, 64)
-    // LatheGeometry spaces V by profile point, not height. Remap V to the real
-    // height so the 50 zones line up evenly along the frosted cylinder.
+    // Side zones 0..47 cover the straight frosted cylinder up to SIDE_HEIGHT.
+    // The rounded top above it is covered by the two top zones.
     const diffuserPositions = diffuserGeometry.attributes.position
     const diffuserUvs = diffuserGeometry.attributes.uv
     for (let i = 0; i < diffuserPositions.count; i++) {
-      diffuserUvs.setY(i, clamp(diffuserPositions.getY(i) / 1.865))
+      diffuserUvs.setY(i, clamp(diffuserPositions.getY(i) / SIDE_HEIGHT))
     }
     diffuserUvs.needsUpdate = true
     const diffuser = new THREE.Mesh(diffuserGeometry, diffuserMaterial)
     bulbGroup.add(diffuser)
+
+    // Top zones 48 and 49: two halves of the rounded top of the diffuser.
+    const topBytes = new Uint8Array(2 * 4)
+    const topTexture = new THREE.DataTexture(topBytes, 2, 1, THREE.RGBAFormat)
+    topTexture.colorSpace = THREE.SRGBColorSpace
+    topTexture.magFilter = THREE.LinearFilter
+    topTexture.minFilter = THREE.LinearFilter
+    topTexture.generateMipmaps = false
+    topTexture.flipY = false
+    topTexture.wrapS = THREE.RepeatWrapping
+    topTexture.wrapT = THREE.ClampToEdgeWrapping
+    topTexture.needsUpdate = true
+    const topMaterial = new THREE.MeshLambertMaterial({
+      color: offDiffuserColor.clone(),
+      emissive: new THREE.Color(0xffffff),
+      emissiveMap: topTexture,
+      emissiveIntensity: 0,
+    })
+    const topProfile = [
+      new THREE.Vector2(0.502, SIDE_HEIGHT + 0.001),
+      new THREE.Vector2(0.492, 1.756),
+      new THREE.Vector2(0.454, 1.816),
+      new THREE.Vector2(0.377, 1.848),
+      new THREE.Vector2(0.222, 1.861),
+      new THREE.Vector2(0.0, 1.8662),
+    ]
+    const topGeometry = new THREE.LatheGeometry(topProfile, 64)
+    const topCap = new THREE.Mesh(topGeometry, topMaterial)
+    topCap.visible = false
+    bulbGroup.add(topCap)
 
     // Thin white neck ring where the diffuser meets the E26 base.
     const neckMaterial = new THREE.MeshStandardMaterial({ color: 0xcfd4da, roughness: 0.5, metalness: 0.05 })
@@ -1161,6 +1330,7 @@ export default function LightPreview3D(props: Props) {
     let coalsSim: CoalsSim | null = null
     let campfireSim: CampfireSim | null = null
     let lavaSim: LavaSim | null = null
+    let lightningSim: LightningSim | null = null
     let scriptMs = 0
     let scriptAccumulator = 0
     let scriptColors: RGB[] | null = null
@@ -1226,13 +1396,18 @@ export default function LightPreview3D(props: Props) {
         effectInfo = describeEffect(effectName)
         effectStartTime = time
         effectScriptKind = scriptEffectKindFor(effectName)
-        coalsSim = effectScriptKind === 'coals' ? new CoalsSim() : null
+        coalsSim = effectScriptKind === 'coals'
+          ? new CoalsSim()
+          : effectScriptKind === 'twinkle'
+            ? new CoalsSim(128, 127, 200, TWINKLE_PALETTE)
+            : null
         campfireSim = effectScriptKind === 'campfire'
           ? new CampfireSim()
           : effectScriptKind === 'icefire'
             ? new CampfireSim(14, 1, 4, ICEFIRE_PALETTE)
             : null
         lavaSim = effectScriptKind === 'lava' ? new LavaSim() : null
+        lightningSim = effectScriptKind === 'lightning' ? new LightningSim() : null
         scriptMs = 0
         scriptAccumulator = 0
         scriptColors = null
@@ -1259,9 +1434,15 @@ export default function LightPreview3D(props: Props) {
         } else if (effectScriptKind === 'rainbow-spin') {
           fireflyFrameCurrent = null
           colors = rainbowSpinFrame(elapsedMs)
+        } else if (effectScriptKind === 'autumn') {
+          fireflyFrameCurrent = null
+          colors = autumnFrame(elapsedMs)
+        } else if (effectScriptKind === 'halo') {
+          fireflyFrameCurrent = null
+          colors = haloFrame(elapsedMs)
         } else {
           fireflyFrameCurrent = null
-          if (effectScriptKind === 'coals' && coalsSim) {
+          if ((effectScriptKind === 'coals' || effectScriptKind === 'twinkle') && coalsSim) {
             if (!scriptColors) {
               scriptColors = coalsSim.tick()
               scriptAccumulator = 0
@@ -1304,6 +1485,22 @@ export default function LightPreview3D(props: Props) {
               }
               if (steps === 4) scriptAccumulator = 0
             }
+          } else if (effectScriptKind === 'lightning' && lightningSim) {
+            if (!scriptColors) {
+              scriptMs = 0
+              scriptColors = lightningSim.tick(0)
+              scriptAccumulator = 0
+            } else {
+              scriptAccumulator += dt * 1000
+              let steps = 0
+              while (scriptAccumulator >= LIGHTNING_FRAME_MS && steps < 4) {
+                scriptAccumulator -= LIGHTNING_FRAME_MS
+                scriptMs += LIGHTNING_FRAME_MS
+                scriptColors = lightningSim.tick(scriptMs)
+                steps++
+              }
+              if (steps === 4) scriptAccumulator = 0
+            }
           }
           colors = scriptColors
         }
@@ -1328,11 +1525,23 @@ export default function LightPreview3D(props: Props) {
             }
           }
           gridTexture.needsUpdate = true
+          const topColors = [colors[48] ?? [0, 0, 0] as RGB, colors[49] ?? [0, 0, 0] as RGB]
+          for (let pixel = 0; pixel < 2; pixel++) {
+            const color = topColors[pixel]
+            const offset = pixel * 4
+            topBytes[offset] = Math.round(clamp(color[0]) * 255)
+            topBytes[offset + 1] = Math.round(clamp(color[1]) * 255)
+            topBytes[offset + 2] = Math.round(clamp(color[2]) * 255)
+            topBytes[offset + 3] = 255
+          }
+          topTexture.needsUpdate = true
+          topCap.visible = true
           useEmissiveMap(gridTexture)
           uploadedZones = true
         }
       } else if (effectActive) {
         fireflyFrameCurrent = null
+        topCap.visible = false
         renderEffectZones(effectInfo, time, (index, r, g, b) => {
           const offset = index * 4
           zoneBytes[offset] = Math.round(clamp(r) * 255)
@@ -1347,6 +1556,7 @@ export default function LightPreview3D(props: Props) {
         zoneTexture.needsUpdate = true
         uploadedZones = true
       } else if (isOn) {
+        topCap.visible = false
         useEmissiveMap(zoneTexture)
         const target = staticRgb(state)
         const ease = 1 - Math.exp(-dt * 8)
@@ -1375,7 +1585,9 @@ export default function LightPreview3D(props: Props) {
         coalsSim = null
         campfireSim = null
         lavaSim = null
+        lightningSim = null
         scriptColors = null
+        topCap.visible = false
       }
 
       const avgR = clamp(sumR / ZONE_COUNT)
@@ -1389,7 +1601,7 @@ export default function LightPreview3D(props: Props) {
       if (fireflyActive && fireflyAmount > 0.015 && fireflyFrameCurrent) {
         const frame = fireflyFrameCurrent
         const phi = (Math.PI * 2 * (frame.x + 0.5)) / GRID_COLS
-        const zoneY = 1.865 * (1 - (frame.y + 0.5) / GRID_ROWS)
+        const zoneY = SIDE_HEIGHT * (1 - (frame.y + 0.5) / GRID_ROWS)
         fireflyGlow.position.set(Math.sin(phi) * 0.502, zoneY, Math.cos(phi) * 0.502)
         const front = 0.5 + 0.5 * Math.cos(phi - theta)
         const fade = fireflyAmount * (0.2 + 0.8 * smoothLevel)
@@ -1405,6 +1617,8 @@ export default function LightPreview3D(props: Props) {
       // Diffuser: frosted white when off, glowing zones when on.
       diffuserMaterial.emissiveIntensity = smoothLevel * 1.12
       diffuserMaterial.color.copy(offDiffuserColor).lerp(onDiffuserColor, onFade)
+      topMaterial.emissiveIntensity = smoothLevel * 1.12
+      topMaterial.color.copy(offDiffuserColor).lerp(onDiffuserColor, onFade)
 
       // Soft light from the stick onto the backdrop and floor.
       glowMaterial.color.copy(averageColor)
@@ -1457,6 +1671,7 @@ export default function LightPreview3D(props: Props) {
       glowTexture.dispose()
       zoneTexture.dispose()
       gridTexture.dispose()
+      topTexture.dispose()
       renderer.dispose()
       renderer.forceContextLoss()
       if (canvas.parentElement === host) host.removeChild(canvas)
