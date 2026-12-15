@@ -29,7 +29,7 @@ const CAMERA_GRID =
 // The light card shares the row with the Front Door camera, so allow a
 // narrower track and keep both cards side by side on a narrow window.
 const CAMERA_LIGHT_GRID =
-  'grid items-start gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,280px),1fr))]'
+  'grid items-start gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))]'
 
 const SIDEBAR_TABS = [
   { key: 'events',     label: 'Events',     icon: Bell },

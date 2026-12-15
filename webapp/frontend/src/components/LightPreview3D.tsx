@@ -5099,7 +5099,7 @@ export default function LightPreview3D(props: Props) {
   return (
     <div className="relative h-64 w-full overflow-hidden border-b border-border bg-[#05080d] select-none sm:h-80">
       <div ref={hostRef} className="absolute inset-0 cursor-grab active:cursor-grabbing" />
-      <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-1.5 rounded-full border border-white/10 bg-black/40 px-2.5 py-1 text-[10px] font-medium uppercase tracking-widest text-white/65 backdrop-blur-sm">
+      <div className="pointer-events-none absolute left-3 top-3 hidden items-center gap-1.5 rounded-full border border-white/10 bg-black/40 px-2.5 py-1 text-[10px] font-medium uppercase tracking-widest text-white/65 backdrop-blur-sm sm:flex">
         <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
         Light Stick · 3D preview
       </div>
