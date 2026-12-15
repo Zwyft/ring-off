@@ -85,12 +85,20 @@ function fireflyFrame(elapsedMs: number) {
 }
 
 type ByteRgb = [number, number, number]
-type ScriptEffectKind = 'firefly' | 'heart' | 'smile' | 'campfire' | 'coals' | 'rainbow-spin' | 'icefire' | 'lava' | 'lightning' | 'autumn' | 'halo' | 'twinkle'
+type ScriptEffectKind = 'firefly' | 'heart' | 'smile' | 'campfire' | 'coals' | 'rainbow-spin' | 'icefire' | 'lava' | 'lightning' | 'autumn' | 'halo' | 'twinkle' | 'aurora' | 'sunset' | 'warm' | 'golden' | 'gentle' | 'meteor' | 'spark' | 'seawave' | 'oxygen' | 'orange'
 
 const COALS_FRAME_MS = 24
 const LIGHTNING_FRAME_MS = 30
 const AUTUMN_FRAME_MS = 80
 const HALO_FRAME_MS = 50
+const AURORA_FRAME_MS = 60
+const SUNSET_FRAME_MS = 16
+const WARM_FRAME_MS = 16
+const GOLDEN_FRAME_MS = 16
+const GENTLE_FRAME_MS = 40
+const METEOR_FRAME_MS = 60
+const SEAWAVE_FRAME_MS = 40
+const OXYGEN_FRAME_MS = 40
 const CAMPFIRE_FRAME_MS = 24
 const RAINBOW_SPIN_FRAME_MS = 24
 const RAINBOW_SPIN_SPEED = 255
@@ -164,6 +172,56 @@ const HALO_PALETTE: [number, ByteRgb][] = [
   [255, [255, 184, 54]],
 ]
 
+const AURORA_PALETTE: [number, ByteRgb][] = [
+  [0, [0, 255, 100]],
+  [128, [0, 255, 0]],
+  [192, [128, 0, 128]],
+  [255, [0, 100, 255]],
+]
+
+const SUNSET_COLORS: ByteRgb[] = [
+  [120, 10, 0],
+  [255, 80, 0],
+  [255, 140, 20],
+  [255, 140, 0],
+]
+
+const WARM_COLORS: ByteRgb[] = [
+  [200, 120, 0],
+  [255, 200, 20],
+  [255, 220, 60],
+  [255, 230, 80],
+]
+
+const GOLDEN_COLORS: ByteRgb[] = [
+  [110, 8, 0],
+  [210, 55, 0],
+  [255, 125, 18],
+  [255, 205, 120],
+]
+
+const SPARK_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 81, 0]],
+  [36, [255, 81, 0]],
+  [72, [255, 81, 0]],
+  [109, [255, 81, 0]],
+  [145, [255, 81, 0]],
+  [182, [255, 81, 0]],
+  [218, [255, 81, 0]],
+  [255, [255, 106, 0]],
+]
+
+const METEOR_COLORS: ByteRgb[] = [
+  [180, 30, 30],
+  [180, 150, 0],
+  [180, 80, 0],
+  [40, 80, 180],
+  [120, 40, 180],
+  [30, 180, 150],
+]
+
+const GENTLE_INDEX_MAP = [2, 1, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 11, 10, 9, 8, 7, 6, 5, 4, 3]
+
 function scriptEffectKindFor(name: string): ScriptEffectKind | null {
   switch (name.trim().toLowerCase()) {
     case 'firefly': return 'firefly'
@@ -178,6 +236,16 @@ function scriptEffectKindFor(name: string): ScriptEffectKind | null {
     case 'autumn': return 'autumn'
     case 'halo': return 'halo'
     case 'twinkle': return 'twinkle'
+    case 'aurora': return 'aurora'
+    case 'sunset': return 'sunset'
+    case 'warm': return 'warm'
+    case 'golden': return 'golden'
+    case 'gentle': return 'gentle'
+    case 'meteor': return 'meteor'
+    case 'spark': return 'spark'
+    case 'seawave': return 'seawave'
+    case 'oxygen': return 'oxygen'
+    case 'orange': return 'orange'
     default: return null
   }
 }
@@ -414,6 +482,288 @@ export class LightningSim {
       const c = clamp(v)
       return [c, c, c] as RGB
     })
+  }
+}
+
+export function auroraFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Aurora LScript (60 ms frames, default speed 15, intensity 90).
+  const frameIndex = Math.floor(elapsedMs / AURORA_FRAME_MS)
+  const speed = Math.floor(15 / 256 * 50 + 0.5) + 1
+  const offset = (speed * (frameIndex + 1)) % 256
+  const intensity = 90 / 255
+  const density = 0.5 + intensity * intensity * 49.5
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const pos = Math.floor(index * density + offset) % 256
+    const [r, g, b] = paletteColorBytes(AURORA_PALETTE, pos)
+    colors[index] = [r / 255, g / 255, b / 255]
+  }
+  return colors
+}
+
+function smooth01(t: number) {
+  const x = clamp(t, 0, 1)
+  return x * x * (3 - 2 * x)
+}
+
+function fireplaceGradientColor(layer: number, table: ByteRgb[]): RGB {
+  const x = mod(layer, 4)
+  let a: ByteRgb
+  let b: ByteRgb
+  let t: number
+  if (x < 1) {
+    a = table[0]; b = table[1]; t = x
+  } else if (x < 2) {
+    a = table[1]; b = table[2]; t = x - 1
+  } else if (x < 3) {
+    a = table[2]; b = table[3]; t = x - 2
+  } else {
+    a = table[3]; b = table[0]; t = x - 3
+  }
+  const s = smooth01(t)
+  return [
+    Math.floor(lerp(a[0], b[0], s)) / 255,
+    Math.floor(lerp(a[1], b[1], s)) / 255,
+    Math.floor(lerp(a[2], b[2], s)) / 255,
+  ]
+}
+
+export function sunsetFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Sunset LScript (16 ms frames, 12 s cycle).
+  const frameMs = Math.floor(elapsedMs / SUNSET_FRAME_MS) * SUNSET_FRAME_MS
+  const t = mod(frameMs, 12000) / 12000
+  const rise = t * 4
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const row = index >= SIDE_ZONE_COUNT ? GRID_ROWS : GRID_ROWS - 1 - (index % GRID_ROWS)
+    colors[index] = fireplaceGradientColor(row / 2.1 + rise, SUNSET_COLORS)
+  }
+  return colors
+}
+
+function warmFireFrame(elapsedMs: number, frameMsDuration: number, table: ByteRgb[]): RGB[] {
+  const frameMs = Math.floor(elapsedMs / frameMsDuration) * frameMsDuration
+  const t = mod(frameMs, 22000) / 22000
+  const rise = t * 4
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    let row: number
+    let col: number
+    if (index >= SIDE_ZONE_COUNT) {
+      row = GRID_ROWS + 0.35
+      col = index - SIDE_ZONE_COUNT
+    } else {
+      col = Math.floor(index / GRID_ROWS)
+      row = GRID_ROWS - 1 - (index % GRID_ROWS)
+    }
+    const layer = rise + row / 3.1 + col * 0.03
+    colors[index] = fireplaceGradientColor(layer, table)
+  }
+  return colors
+}
+
+export function warmFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Warm LScript (16 ms frames, 22 s cycle).
+  return warmFireFrame(elapsedMs, WARM_FRAME_MS, WARM_COLORS)
+}
+
+export function goldenFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Golden LScript (16 ms frames, 22 s cycle).
+  return warmFireFrame(elapsedMs, GOLDEN_FRAME_MS, GOLDEN_COLORS)
+}
+
+export function seawaveFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Seawave LScript (40 ms frames, default speed 128).
+  const frameMs = Math.floor(elapsedMs / SEAWAVE_FRAME_MS) * SEAWAVE_FRAME_MS
+  const tGlobal = mod(frameMs, 3000) / 3000
+  const blue: RGB = [0, 0, 255 / 255]
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const pos = index % 4
+    if (pos === 0 || pos === 3) {
+      colors[index] = blue
+    } else {
+      const wavePos = fract(tGlobal + index * 0.02)
+      let w = sin8(Math.floor(wavePos * 255)) / 255
+      w = w * w
+      colors[index] = [0, Math.floor(255 * w + 0.5) / 255, 0]
+    }
+  }
+  return colors
+}
+
+export function oxygenFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Oxygen LScript (40 ms frames).
+  const frameMs = Math.floor(elapsedMs / OXYGEN_FRAME_MS) * OXYGEN_FRAME_MS
+  const tGlobal = mod(frameMs, 3000) / 3000
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const pos = index % 4
+    if (pos === 0 || pos === 3) {
+      colors[index] = [0, 0, 0]
+    } else {
+      let wavePos = tGlobal + index * 0.02
+      if (wavePos >= 1) wavePos -= 1
+      let w = sin8(wavePos * 255) / 255
+      w = w * w
+      colors[index] = hsvToRgb(0.33, 1, w)
+    }
+  }
+  return colors
+}
+
+export function orangeFrame(): RGB[] {
+  // Direct port of the AiDot Orange LScript: top two zones only.
+  const colors: RGB[] = Array.from({ length: ZONE_COUNT }, () => [0, 0, 0] as RGB)
+  colors[48] = [1, 50 / 255, 0]
+  colors[49] = [1, 50 / 255, 0]
+  return colors
+}
+
+export class GentleSim {
+  private readonly ks: (number | undefined)[] = new Array(ZONE_COUNT).fill(undefined)
+  private readonly r: (number | undefined)[] = new Array(ZONE_COUNT).fill(undefined)
+  private readonly g: (number | undefined)[] = new Array(ZONE_COUNT).fill(undefined)
+  private readonly b: (number | undefined)[] = new Array(ZONE_COUNT).fill(undefined)
+
+  tick(ptsMs: number): RGB[] {
+    // Direct port of the AiDot Gentle LScript (40 ms frames, default wind 50).
+    const duration = 30000
+    const windSpeed = (50 / 100) * 2.0
+    const total = GENTLE_INDEX_MAP.length
+    const tRaw = (mod(ptsMs, duration) / duration) * windSpeed
+    const f0 = mod(tRaw * 0.7 + 0.25, 1) * 2
+    const tri = f0 <= 1 ? f0 : 2 - f0
+    const b = 0.5 - 0.5 * Math.cos(Math.PI * tri)
+    const b2 = 1 - b
+    const feather = 0.36
+    const featherSoft = feather * 1.8
+    const softK = 0.45
+    const speedN = clamp(windSpeed * 0.5, 0, 1)
+    const aK = 0.18 + 0.28 * (1 - speedN)
+    const aC = 0.10 + 0.18 * Math.pow(speedN, 1.05)
+    const colors: RGB[] = new Array(ZONE_COUNT)
+    for (let index = 0; index < ZONE_COUNT; index++) {
+      const i0 = index >= 1 && index <= total ? index - 1 : index
+      const logical = GENTLE_INDEX_MAP[(i0 % total + total) % total] ?? (i0 % 12)
+      const u = logical / 11
+      const d1 = u - b
+      const d2 = u - b2
+      const wLeftCore = smooth01(0.5 + clamp((-d1) / (2 * feather), -0.5, 0.5))
+      const wRightCore = smooth01(0.5 + clamp(d1 / (2 * feather), -0.5, 0.5))
+      const wLeftSoft = smooth01(0.5 + clamp((-d2) / (2 * featherSoft), -0.5, 0.5))
+      const wRightSoft = smooth01(0.5 + clamp(d2 / (2 * featherSoft), -0.5, 0.5))
+      let wLeft = wLeftCore + softK * wLeftSoft
+      let wRight = wRightCore + softK * wRightSoft
+      let wSum = wLeft + wRight
+      if (wSum < 1e-6) { wLeft = 0.5; wRight = 0.5; wSum = 1.0 }
+      wLeft /= wSum
+      const ksRaw = 1 - wLeft
+      const ksPrev = this.ks[i0] ?? ksRaw
+      const ks = ksPrev + (ksRaw - ksPrev) * aK
+      this.ks[i0] = ks
+      let h: number
+      if (ks < 0.32) {
+        h = hueLerpShortest(0.77, 0.08, smooth01(ks / 0.32))
+      } else {
+        h = hueLerpShortest(0.08, 1.0, smooth01((ks - 0.32) / 0.68))
+      }
+      const [tr, tg, tb] = gentleHsv2Rgb255(h, 0.90, 0.88)
+      const pr0 = this.r[i0] ?? tr
+      const pg0 = this.g[i0] ?? tg
+      const pb0 = this.b[i0] ?? tb
+      const pr = pr0 + (tr - pr0) * aC
+      const pg = pg0 + (tg - pg0) * aC
+      const pb = pb0 + (tb - pb0) * aC
+      this.r[i0] = pr
+      this.g[i0] = pg
+      this.b[i0] = pb
+      colors[index] = [
+        clamp(Math.floor(pr + 0.5), 0, 255) / 255,
+        clamp(Math.floor(pg + 0.5), 0, 255) / 255,
+        clamp(Math.floor(pb + 0.5), 0, 255) / 255,
+      ]
+    }
+    return colors
+  }
+}
+
+function hueLerpShortest(h1: number, h2: number, t: number) {
+  let d = h2 - h1
+  if (d > 0.5) d -= 1
+  if (d < -0.5) d += 1
+  let h = h1 + d * t
+  if (h < 0) h += 1
+  if (h >= 1) h -= 1
+  return h
+}
+
+function gentleHsv2Rgb255(h: number, s: number, v: number): RGB {
+  const hh = mod(h, 1)
+  const i = Math.floor(hh * 6)
+  const f = hh * 6 - i
+  const p = v * (1 - s)
+  const q = v * (1 - s * f)
+  const tt = v * (1 - s * (1 - f))
+  const m = i % 6
+  const r = m === 0 ? v : m === 1 ? q : m === 2 ? p : m === 3 ? p : m === 4 ? tt : v
+  const g = m === 0 ? tt : m === 1 ? v : m === 2 ? v : m === 3 ? q : m === 4 ? p : p
+  const b = m === 0 ? p : m === 1 ? p : m === 2 ? tt : m === 3 ? v : m === 4 ? v : q
+  return [r * 255, g * 255, b * 255]
+}
+
+export class MeteorSim {
+  private readonly brightness: number[][] = Array.from({ length: GRID_COLS * GRID_ROWS }, () => [0, 0, 0])
+  private readonly meteors: { col: number; color: ByteRgb; len: number; speed: number; pos: number }[] = []
+  private readonly maxMeteors = 8
+  private readonly decay = 0.85
+  private readonly spawnChance = 0.18
+
+  tick(): RGB[] {
+    // Direct port of the AiDot Meteor LScript (60 ms frames).
+    for (const cell of this.brightness) {
+      cell[0] *= this.decay
+      cell[1] *= this.decay
+      cell[2] *= this.decay
+    }
+    let i = 0
+    while (i < this.meteors.length) {
+      const m = this.meteors[i]
+      m.pos += m.speed * 0.3
+      for (let j = 0; j < m.len; j++) {
+        const row = Math.floor(m.pos - j)
+        if (row >= 0 && row < GRID_ROWS) {
+          const index = m.col * GRID_ROWS + row
+          const fade = 1 - j / m.len
+          this.brightness[index][0] += m.color[0] * fade / 255
+          this.brightness[index][1] += m.color[1] * fade / 255
+          this.brightness[index][2] += m.color[2] * fade / 255
+        }
+      }
+      if (m.pos - m.len > GRID_ROWS) {
+        this.meteors[i] = this.meteors[this.meteors.length - 1]
+        this.meteors.pop()
+      } else {
+        i += 1
+      }
+    }
+    if (Math.random() < this.spawnChance && this.meteors.length < this.maxMeteors) {
+      const col = randInt(0, GRID_COLS - 1)
+      const color = METEOR_COLORS[randInt(1, METEOR_COLORS.length) - 1]
+      const len = randInt(3, 5)
+      const speed = randInt(1, 2)
+      this.meteors.push({ col, color, len, speed, pos: -len })
+    }
+    const colors: RGB[] = Array.from({ length: ZONE_COUNT }, () => [0, 0, 0] as RGB)
+    for (let index = 0; index < SIDE_ZONE_COUNT; index++) {
+      const cell = this.brightness[index]
+      colors[index] = [
+        Math.floor(Math.min(255, cell[0] * 255)) / 255,
+        Math.floor(Math.min(255, cell[1] * 255)) / 255,
+        Math.floor(Math.min(255, cell[2] * 255)) / 255,
+      ]
+    }
+    return colors
   }
 }
 
@@ -1331,6 +1681,8 @@ export default function LightPreview3D(props: Props) {
     let campfireSim: CampfireSim | null = null
     let lavaSim: LavaSim | null = null
     let lightningSim: LightningSim | null = null
+    let gentleSim: GentleSim | null = null
+    let meteorSim: MeteorSim | null = null
     let scriptMs = 0
     let scriptAccumulator = 0
     let scriptColors: RGB[] | null = null
@@ -1400,7 +1752,9 @@ export default function LightPreview3D(props: Props) {
           ? new CoalsSim()
           : effectScriptKind === 'twinkle'
             ? new CoalsSim(128, 127, 200, TWINKLE_PALETTE)
-            : null
+            : effectScriptKind === 'spark'
+              ? new CoalsSim(128, 127, 200, SPARK_PALETTE)
+              : null
         campfireSim = effectScriptKind === 'campfire'
           ? new CampfireSim()
           : effectScriptKind === 'icefire'
@@ -1408,6 +1762,8 @@ export default function LightPreview3D(props: Props) {
             : null
         lavaSim = effectScriptKind === 'lava' ? new LavaSim() : null
         lightningSim = effectScriptKind === 'lightning' ? new LightningSim() : null
+        gentleSim = effectScriptKind === 'gentle' ? new GentleSim() : null
+        meteorSim = effectScriptKind === 'meteor' ? new MeteorSim() : null
         scriptMs = 0
         scriptAccumulator = 0
         scriptColors = null
@@ -1440,9 +1796,30 @@ export default function LightPreview3D(props: Props) {
         } else if (effectScriptKind === 'halo') {
           fireflyFrameCurrent = null
           colors = haloFrame(elapsedMs)
+        } else if (effectScriptKind === 'aurora') {
+          fireflyFrameCurrent = null
+          colors = auroraFrame(elapsedMs)
+        } else if (effectScriptKind === 'sunset') {
+          fireflyFrameCurrent = null
+          colors = sunsetFrame(elapsedMs)
+        } else if (effectScriptKind === 'warm') {
+          fireflyFrameCurrent = null
+          colors = warmFrame(elapsedMs)
+        } else if (effectScriptKind === 'golden') {
+          fireflyFrameCurrent = null
+          colors = goldenFrame(elapsedMs)
+        } else if (effectScriptKind === 'seawave') {
+          fireflyFrameCurrent = null
+          colors = seawaveFrame(elapsedMs)
+        } else if (effectScriptKind === 'oxygen') {
+          fireflyFrameCurrent = null
+          colors = oxygenFrame(elapsedMs)
+        } else if (effectScriptKind === 'orange') {
+          fireflyFrameCurrent = null
+          colors = orangeFrame()
         } else {
           fireflyFrameCurrent = null
-          if ((effectScriptKind === 'coals' || effectScriptKind === 'twinkle') && coalsSim) {
+          if ((effectScriptKind === 'coals' || effectScriptKind === 'twinkle' || effectScriptKind === 'spark') && coalsSim) {
             if (!scriptColors) {
               scriptColors = coalsSim.tick()
               scriptAccumulator = 0
@@ -1497,6 +1874,38 @@ export default function LightPreview3D(props: Props) {
                 scriptAccumulator -= LIGHTNING_FRAME_MS
                 scriptMs += LIGHTNING_FRAME_MS
                 scriptColors = lightningSim.tick(scriptMs)
+                steps++
+              }
+              if (steps === 4) scriptAccumulator = 0
+            }
+          } else if (effectScriptKind === 'gentle' && gentleSim) {
+            if (!scriptColors) {
+              scriptMs = 0
+              scriptColors = gentleSim.tick(0)
+              scriptAccumulator = 0
+            } else {
+              scriptAccumulator += dt * 1000
+              let steps = 0
+              while (scriptAccumulator >= GENTLE_FRAME_MS && steps < 4) {
+                scriptAccumulator -= GENTLE_FRAME_MS
+                scriptMs += GENTLE_FRAME_MS
+                scriptColors = gentleSim.tick(scriptMs)
+                steps++
+              }
+              if (steps === 4) scriptAccumulator = 0
+            }
+          } else if (effectScriptKind === 'meteor' && meteorSim) {
+            if (!scriptColors) {
+              scriptMs = 0
+              scriptColors = meteorSim.tick()
+              scriptAccumulator = 0
+            } else {
+              scriptAccumulator += dt * 1000
+              let steps = 0
+              while (scriptAccumulator >= METEOR_FRAME_MS && steps < 4) {
+                scriptAccumulator -= METEOR_FRAME_MS
+                scriptMs += METEOR_FRAME_MS
+                scriptColors = meteorSim.tick()
                 steps++
               }
               if (steps === 4) scriptAccumulator = 0
@@ -1586,6 +1995,8 @@ export default function LightPreview3D(props: Props) {
         campfireSim = null
         lavaSim = null
         lightningSim = null
+        gentleSim = null
+        meteorSim = null
         scriptColors = null
         topCap.visible = false
       }
