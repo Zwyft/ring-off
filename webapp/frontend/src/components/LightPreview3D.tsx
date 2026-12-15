@@ -13,18 +13,88 @@ interface Props {
   mode: PreviewMode
 }
 
-type EffectKind = 'flame' | 'rainbow' | 'flow' | 'sparkle' | 'pulse'
+type RGB = [number, number, number]
 
-function clampByte(value: number) {
-  return Math.max(0, Math.min(255, Math.round(Number.isFinite(value) ? value : 0)))
+const ZONE_COUNT = 50
+
+function clamp(value: number, lo = 0, hi = 1) {
+  return Math.max(lo, Math.min(hi, value))
+}
+
+function fract(value: number) {
+  return value - Math.floor(value)
+}
+
+function smoothstep(a: number, b: number, x: number) {
+  const t = clamp((x - a) / (b - a))
+  return t * t * (3 - 2 * t)
+}
+
+function lerp(a: number, b: number, t: number) {
+  return a + (b - a) * t
+}
+
+function mixRgb(a: RGB, b: RGB, t: number): RGB {
+  const k = clamp(t)
+  return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]
+}
+
+function scaleRgb(a: RGB, k: number): RGB {
+  return [clamp(a[0] * k), clamp(a[1] * k), clamp(a[2] * k)]
+}
+
+function hslToRgb(h: number, s: number, l: number): RGB {
+  const hue = fract(h) * 6
+  const c = (1 - Math.abs(2 * l - 1)) * s
+  const x = c * (1 - Math.abs((hue % 2) - 1))
+  const m = l - c / 2
+  let r = 0
+  let g = 0
+  let b = 0
+  if (hue < 1) { r = c; g = x }
+  else if (hue < 2) { r = x; g = c }
+  else if (hue < 3) { g = c; b = x }
+  else if (hue < 4) { g = x; b = c }
+  else if (hue < 5) { r = x; b = c }
+  else { r = c; b = x }
+  return [clamp(r + m), clamp(g + m), clamp(b + m)]
+}
+
+function hashString(text: string) {
+  let hash = 0
+  for (let i = 0; i < text.length; i++) hash = (Math.imul(hash, 31) + text.charCodeAt(i)) | 0
+  return Math.abs(hash)
+}
+
+function hash1(n: number, seed: number) {
+  return fract(Math.sin(n * 127.1 + seed * 311.7) * 43758.5453)
+}
+
+function noise1(x: number, seed: number) {
+  const i = Math.floor(x)
+  const f = x - i
+  const u = f * f * (3 - 2 * f)
+  return lerp(hash1(i, seed), hash1(i + 1, seed), u)
+}
+
+function fbm1(x: number, seed: number) {
+  return 0.55 * noise1(x, seed) + 0.28 * noise1(x * 2.07 + 3.1, seed + 1.7) + 0.17 * noise1(x * 4.1 - 1.3, seed + 3.3)
+}
+
+function seededRandom(seed: number) {
+  let state = (seed >>> 0) || 1
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+    return state / 4294967296
+  }
 }
 
 function rgbwToHex(rgbw: number[]) {
   const [r = 0, g = 0, b = 0] = rgbw
-  return '#' + [r, g, b].map(c => clampByte(c).toString(16).padStart(2, '0')).join('')
+  return '#' + [r, g, b].map(c => Math.max(0, Math.min(255, Math.round(c))).toString(16).padStart(2, '0')).join('')
 }
 
-function kelvinToHex(kelvin: number) {
+function kelvinToRgb(kelvin: number): RGB {
   const t = Math.max(1000, Math.min(6500, kelvin)) / 100
   let r: number, g: number, b: number
   if (t <= 66) {
@@ -36,37 +106,391 @@ function kelvinToHex(kelvin: number) {
     g = 288.12 * Math.pow(t - 60, -0.0755)
     b = 255
   }
-  return '#' + [r, g, b].map(c => clampByte(c).toString(16).padStart(2, '0')).join('')
+  return [clamp(r / 255), clamp(g / 255), clamp(b / 255)]
 }
 
-function hashString(text: string) {
-  let hash = 0
-  for (let i = 0; i < text.length; i++) hash = (Math.imul(hash, 31) + text.charCodeAt(i)) | 0
-  return Math.abs(hash)
+const NAMED_COLORS: [RegExp, RGB][] = [
+  [/\bred\b/, [1, 0.06, 0.04]],
+  [/\borange\b/, [1, 0.34, 0.04]],
+  [/\bamber\b|\bgold\b/, [1, 0.63, 0.1]],
+  [/\byellow\b/, [1, 0.88, 0.15]],
+  [/\blime\b/, [0.55, 1, 0.15]],
+  [/\bgreen\b/, [0.1, 0.85, 0.22]],
+  [/\bcyan\b|\bteal\b|\baqua\b/, [0.08, 0.85, 1]],
+  [/\bblue\b/, [0.1, 0.32, 1]],
+  [/\bpurple\b|\bviolet\b/, [0.48, 0.15, 1]],
+  [/\bpink\b|\bmagenta\b|\brose\b/, [1, 0.2, 0.62]],
+  [/\bwhite\b/, [1, 1, 1]],
+]
+
+function extractNamedColors(lower: string) {
+  const found: { index: number; rgb: RGB }[] = []
+  for (const [pattern, rgb] of NAMED_COLORS) {
+    const match = pattern.exec(lower)
+    if (match) found.push({ index: match.index, rgb })
+  }
+  found.sort((a, b) => a.index - b.index)
+  return found.map(item => item.rgb)
 }
 
-function effectKind(name: string): EffectKind {
-  if (!name) return 'pulse'
-  if (/rainbow|prism|spectrum/i.test(name)) return 'rainbow'
-  if (/firefly/i.test(name)) return 'sparkle'
-  if (/twinkle|star|sparkle|glitter|fairy/i.test(name)) return 'sparkle'
-  if (/flame|fire|campfire|candle|bonfire|lava|ember|coal|hearth|wick|flick|kindle|blaze|torch|inferno/i.test(name)) return 'flame'
-  if (/aurora|wave|ripple|current|flow|drift|glow|tide|fall|seawave|surge|stream|sweep|sunset|sunrise|dawn|autumn|serenity|twilight/i.test(name)) return 'flow'
-  return 'pulse'
+type EffectStyle =
+  | 'firefly' | 'rainbow' | 'thunder' | 'sparkle'
+  | 'flow' | 'gradient' | 'festival' | 'breathe'
+  | 'flame' | 'coals' | 'ember' | 'lava' | 'ash'
+  | 'candle' | 'wick' | 'kindle' | 'hearth' | 'flick'
+
+interface Dot {
+  phase: number
+  height: number
+  wobble: number
+  wobbleSpeed: number
+  drift: number
+  width: number
+  twinkleSpeed: number
+  color: number
 }
 
-function effectBaseHue(name: string) {
-  if (/firefly/i.test(name)) return 0.15
-  if (/sunset|sunrise|dawn|autumn|gold|amber|warm|hearth|orange/i.test(name)) return 0.07
-  if (/aurora|seawave|ocean|cyan|ice|winter|sky|moon|cool/i.test(name)) return 0.52
-  if (/christmas|grinch|holly|spring|green/i.test(name)) return 0.33
-  if (/valentine|heart|pink|berry|blush/i.test(name)) return 0.92
-  if (/halloween|pumpkin|venom|demon|magic/i.test(name)) return 0.79
-  if (/purple|violet|lavender/i.test(name)) return 0.75
-  if (/blue/i.test(name)) return 0.6
-  if (/red/i.test(name)) return 0.99
-  if (/yellow/i.test(name)) return 0.14
-  return (hashString(name) * 0.61803398875) % 1
+interface EffectInfo {
+  style: EffectStyle
+  palette: RGB[]
+  seed: number
+  speed: number
+  dots: Dot[]
+}
+
+function buildPalette(lower: string, colors: RGB[], seed: number): RGB[] {
+  if (colors.length >= 2) {
+    return colors.length >= 3 ? colors.slice(0, 3) : [colors[0], colors[1], [0.95, 0.97, 1]]
+  }
+  if (colors.length === 1) {
+    return [colors[0], mixRgb(colors[0], [1, 1, 1], 0.4), [1, 0.96, 0.86]]
+  }
+  if (/icefire|blue fire|blue flame/.test(lower)) return [[0.03, 0.12, 0.75], [0.08, 0.58, 1], [0.78, 0.95, 1]]
+  if (/fire|flame|ember|coal|lava|ash|hearth|wick|kindle|candle|campfire|flick/.test(lower)) {
+    return [[0.42, 0.015, 0], [1, 0.25, 0.03], [1, 0.78, 0.3]]
+  }
+  if (/snow|winter|frost|ice/.test(lower)) return [[0.25, 0.55, 0.95], [0.65, 0.88, 1], [1, 1, 1]]
+  if (/ocean|sea|wave|water|river|ripple|tide|rain/.test(lower)) return [[0.02, 0.22, 0.65], [0.05, 0.72, 0.95], [0.35, 0.95, 0.85]]
+  if (/aurora|northern/.test(lower)) return [[0.08, 0.9, 0.5], [0.08, 0.75, 0.95], [0.55, 0.25, 0.95]]
+  if (/sunset|sunrise|dawn|dusk|autumn|fall/.test(lower)) return [[1, 0.28, 0.04], [1, 0.42, 0.4], [0.55, 0.18, 0.75]]
+  if (/christmas|xmas|holly/.test(lower)) return [[1, 0.05, 0.04], [0.1, 0.85, 0.22], [1, 1, 1]]
+  if (/halloween|pumpkin/.test(lower)) return [[1, 0.32, 0.01], [0.45, 0.08, 0.72], [1, 0.75, 0.2]]
+  if (/valentine|heart|love/.test(lower)) return [[1, 0.05, 0.28], [1, 0.4, 0.6], [1, 0.88, 0.92]]
+  if (/easter|spring/.test(lower)) return [[1, 0.62, 0.8], [0.65, 0.95, 0.65], [0.68, 0.8, 1]]
+  if (/patriot|4th|july|usa/.test(lower)) return [[1, 0.05, 0.05], [1, 1, 1], [0.08, 0.2, 0.95]]
+  if (/forest|nature|garden|leaves/.test(lower)) return [[0.08, 0.65, 0.2], [0.55, 0.88, 0.15], [1, 0.85, 0.2]]
+  if (/galaxy|nebula|space|cosmic/.test(lower)) return [[0.22, 0.08, 0.8], [0.55, 0.12, 0.9], [0.05, 0.6, 0.95]]
+  if (/warmth|warm|relax|calm|cozy|soft|night|sleep|moon/.test(lower)) return [[1, 0.38, 0.1], [1, 0.62, 0.28], [1, 0.82, 0.55]]
+  const hue = fract(seed * 0.61803398875)
+  return [hslToRgb(hue, 0.9, 0.55), hslToRgb(hue + 0.18, 0.85, 0.55), hslToRgb(hue + 0.45, 0.85, 0.6)]
+}
+
+function makeDots(seed: number, count: number, kind: 'firefly' | 'sparkle' | 'ash'): Dot[] {
+  const random = seededRandom(seed + count * 17)
+  return Array.from({ length: count }, (_, i) => {
+    // Spread the dots over the whole stick so they never bunch into one band.
+    const spread = (i + 0.15 + random() * 0.7) / count
+    const height = kind === 'firefly' ? 0.12 + spread * 0.76 : 0.08 + spread * 0.84
+    return {
+      phase: random() * Math.PI * 2,
+      height,
+      wobble: kind === 'firefly' ? 0.1 + random() * 0.16 : 0.03 + random() * 0.06,
+      wobbleSpeed: kind === 'firefly' ? 0.35 + random() * 0.4 : 0.15 + random() * 0.25,
+      drift: kind === 'ash' ? 0.018 + random() * 0.02 : kind === 'firefly' ? 0.006 + random() * 0.01 : 0.004 + random() * 0.012,
+      width: kind === 'firefly' ? 0.017 + random() * 0.014 : kind === 'ash' ? 0.014 + random() * 0.012 : 0.012 + random() * 0.012,
+      twinkleSpeed: kind === 'firefly' ? 0.9 + random() * 1.2 : kind === 'sparkle' ? 1.8 + random() * 2.5 : 0.4 + random() * 0.7,
+      color: random(),
+    }
+  })
+}
+
+function describeEffect(name: string): EffectInfo {
+  const lower = name.toLowerCase()
+  const seed = hashString(lower) % 100000
+  const colors = extractNamedColors(lower)
+  const palette = buildPalette(lower, colors, seed)
+  const base: Omit<EffectInfo, 'style'> = {
+    palette,
+    seed,
+    speed: 0.8 + ((seed % 100) / 100) * 0.45,
+    dots: [],
+  }
+
+  if (/firefly/.test(lower)) {
+    return { ...base, style: 'firefly', dots: makeDots(seed, 9, 'firefly') }
+  }
+  if (/rainbow|prism|spectrum/.test(lower)) return { ...base, style: 'rainbow' }
+  if (/thunder|lightning|storm/.test(lower)) return { ...base, style: 'thunder', speed: base.speed * 0.8 }
+  if (/\bcoals?\b/.test(lower)) return { ...base, style: 'coals', speed: base.speed * 0.65 }
+  if (/\bash\b/.test(lower)) return { ...base, style: 'ash', dots: makeDots(seed, 8, 'ash') }
+  if (/lava|magma/.test(lower)) return { ...base, style: 'lava', speed: base.speed * 0.5 }
+  if (/candle/.test(lower)) return { ...base, style: 'candle', speed: base.speed * 0.75 }
+  if (/\bwick\b/.test(lower)) return { ...base, style: 'wick', speed: base.speed * 0.6 }
+  if (/kindle/.test(lower)) return { ...base, style: 'kindle', speed: base.speed * 0.85 }
+  if (/hearth|fireplace|bonfire/.test(lower)) return { ...base, style: 'hearth', speed: base.speed * 0.85 }
+  if (/flick/.test(lower)) return { ...base, style: 'flick', speed: base.speed * 1.4 }
+  if (/ember/.test(lower)) return { ...base, style: 'ember', speed: base.speed * 0.8 }
+  if (/icefire|blue fire|blue flame/.test(lower)) {
+    return { ...base, style: 'flame', palette: [[0.03, 0.12, 0.75], [0.08, 0.58, 1], [0.78, 0.95, 1]] }
+  }
+  if (/campfire|flame|fire|blaze|torch|inferno/.test(lower) || colors.length >= 2) {
+    return { ...base, style: 'flame' }
+  }
+  if (/christmas|xmas|holly|festive|festival|holiday/.test(lower)) {
+    return { ...base, style: 'festival', palette: colors.length ? palette : [[1, 0.05, 0.04], [0.1, 0.85, 0.22], [1, 1, 1]] }
+  }
+  if (/halloween|pumpkin|spooky/.test(lower)) {
+    return { ...base, style: 'festival', palette: colors.length ? palette : [[1, 0.32, 0.01], [0.45, 0.08, 0.72], [1, 0.75, 0.2]] }
+  }
+  if (/valentine|heart|love/.test(lower)) {
+    return { ...base, style: 'festival', palette: colors.length ? palette : [[1, 0.05, 0.28], [1, 0.4, 0.6], [1, 0.88, 0.92]] }
+  }
+  if (/easter|spring/.test(lower)) {
+    return { ...base, style: 'festival', palette: colors.length ? palette : [[1, 0.62, 0.8], [0.65, 0.95, 0.65], [0.68, 0.8, 1]] }
+  }
+  if (/patriot|4th|july|usa/.test(lower)) {
+    return { ...base, style: 'festival', palette: colors.length ? palette : [[1, 0.05, 0.05], [1, 1, 1], [0.08, 0.2, 0.95]] }
+  }
+  if (/snow|winter|frost|ice/.test(lower)) {
+    return { ...base, style: 'sparkle', palette: colors.length ? palette : [[0.25, 0.55, 0.95], [0.65, 0.88, 1], [1, 1, 1]], dots: makeDots(seed, 11, 'ash') }
+  }
+  if (/ocean|sea|wave|water|river|ripple|tide|rain/.test(lower)) {
+    return { ...base, style: 'flow', palette: colors.length ? palette : [[0.02, 0.22, 0.65], [0.05, 0.72, 0.95], [0.35, 0.95, 0.85]] }
+  }
+  if (/aurora|northern/.test(lower)) {
+    return { ...base, style: 'flow', palette: colors.length ? palette : [[0.08, 0.9, 0.5], [0.08, 0.75, 0.95], [0.55, 0.25, 0.95]] }
+  }
+  if (/sunset|sunrise|dawn|dusk|autumn|fall/.test(lower)) {
+    return { ...base, style: 'gradient', palette: colors.length ? palette : [[1, 0.28, 0.04], [1, 0.42, 0.4], [0.55, 0.18, 0.75]] }
+  }
+  if (/star|twinkle|sparkle|glitter|fairy/.test(lower)) {
+    return { ...base, style: 'sparkle', dots: makeDots(seed, 12, 'sparkle') }
+  }
+  if (/galaxy|nebula|space|cosmic/.test(lower)) {
+    return { ...base, style: 'flow', palette: colors.length ? palette : [[0.22, 0.08, 0.8], [0.55, 0.12, 0.9], [0.05, 0.6, 0.95]] }
+  }
+  if (/forest|nature|garden|leaves/.test(lower)) {
+    return { ...base, style: 'flow', palette: colors.length ? palette : [[0.08, 0.65, 0.2], [0.55, 0.88, 0.15], [1, 0.85, 0.2]] }
+  }
+  if (/warmth|warm|relax|calm|cozy|soft|night|sleep|moon|comfort/.test(lower)) {
+    return { ...base, style: 'breathe', speed: base.speed * 0.55 }
+  }
+  if (/pulse|breathe|breath/.test(lower)) return { ...base, style: 'breathe', speed: base.speed * 0.7 }
+  return { ...base, style: 'flow' }
+}
+
+function flameRamp(heat: number, palette: RGB[]): RGB {
+  const h = clamp(heat)
+  const p0 = palette[0] ?? [0.42, 0.015, 0]
+  const p1 = palette[1] ?? [1, 0.25, 0.03]
+  const p2 = palette[2] ?? [1, 0.78, 0.3]
+  let color: RGB
+  if (h < 0.3) color = mixRgb(scaleRgb(p0, 0.18), p0, h / 0.3)
+  else if (h < 0.68) color = mixRgb(p0, p1, (h - 0.3) / 0.38)
+  else color = mixRgb(p1, p2, (h - 0.68) / 0.32)
+  const whiteHot = smoothstep(0.86, 1.0, h) * 0.38
+  return mixRgb(color, [1, 0.96, 0.82], whiteHot)
+}
+
+function flameZone(style: EffectStyle, t: number, time: number, info: EffectInfo): RGB {
+  const sp = info.speed
+  const seed = (info.seed % 97) + 1
+  const pal = info.palette
+  const upward = t * 18 - time * 3.4 * sp
+  const n = fbm1(upward + seed * 0.13, seed)
+  const n2 = fbm1(t * 30 - time * 5.2 * sp + seed * 0.31, seed + 11)
+  const sway = 0.5 + 0.5 * Math.sin(t * 22 - time * 4.6 * sp + seed + Math.sin(t * 7 + time * 0.9) * 1.4)
+  const baseGlow = (1 - smoothstep(0.02, 0.30, t)) * (0.55 + 0.25 * Math.sin(time * 2.4 * sp + seed + t * 14))
+
+  if (style === 'coals') {
+    const pulse = 0.55 + 0.45 * Math.sin(time * 0.9 * sp + seed + t * 12)
+    const glow = (1 - smoothstep(0.16, 0.58, t)) * (0.35 + 0.45 * n) * pulse
+    const hotSpot = Math.pow(Math.max(0, noise1(t * 20 - time * 1.6 * sp + seed, seed + 4) - 0.46), 2) * 3.2
+    const heat = clamp(glow * 0.8 + hotSpot * (1 - smoothstep(0.28, 0.64, t)))
+    return flameRamp(heat * 0.95, pal)
+  }
+
+  if (style === 'lava') {
+    const flow = fbm1(t * 9 - time * 1.0 * sp + seed * 0.2, seed)
+    const crust = smoothstep(0.32, 0.68, flow)
+    const crack = Math.pow(Math.max(0, noise1(t * 22 - time * 1.8 * sp + seed, seed + 9) - 0.34), 2) * 2.2
+    const envelope = smoothstep(0.02, 0.14, t) * (1 - smoothstep(0.84, 1.0, t))
+    const heat = clamp((0.12 + crust * 0.42 + crack) * envelope + baseGlow * 0.18)
+    return flameRamp(heat, pal)
+  }
+
+  if (style === 'candle') {
+    const center = 0.29 + 0.04 * Math.sin(time * 1.6 + seed) + 0.014 * Math.sin(time * 4.1 + seed * 0.5)
+    const width = 0.12 + 0.02 * Math.sin(time * 2.3 + seed)
+    const tongue = Math.exp(-Math.pow((t - center) / width, 2))
+    const core = Math.exp(-Math.pow((t - (center - 0.03)) / (width * 0.48), 2))
+    const flicker = 0.72 + 0.28 * Math.sin(time * 5.2 * sp + seed) * Math.sin(time * 2.7 + t * 18)
+    const heat = clamp((tongue * 0.72 + core * 0.4) * flicker * (0.82 + n * 0.25) + baseGlow * 0.12)
+    return flameRamp(heat, pal)
+  }
+
+  if (style === 'wick') {
+    const center = 0.13 + 0.015 * Math.sin(time * 1.3 + seed)
+    const ember = Math.exp(-Math.pow((t - center) / 0.055, 2))
+    const flicker = 0.55 + 0.45 * Math.pow(0.5 + 0.5 * Math.sin(time * 3.4 + seed + t * 5), 2)
+    return flameRamp(clamp(ember * flicker * 0.95), pal)
+  }
+
+  if (style === 'flick') {
+    const envelope = smoothstep(0.02, 0.14, t) * (1 - smoothstep(0.72, 1.0, t))
+    const shimmer = 0.5 + 0.5 * Math.sin(t * 30 - time * 6.2 * sp + seed) * Math.sin(t * 14 + time * 2.1)
+    const heat = clamp((0.22 + n * 0.34 + n2 * 0.16 + shimmer * 0.34) * envelope + baseGlow * 0.32)
+    return flameRamp(heat, pal)
+  }
+
+  if (style === 'kindle') {
+    const height = 0.48 + 0.12 * Math.sin(time * 0.8 * sp + seed)
+    const envelope = smoothstep(0.02, 0.14, t) * (1 - smoothstep(height, height + 0.22, t))
+    const heat = clamp((n * 0.75 + sway * 0.4) * envelope + baseGlow * 0.35)
+    return flameRamp(heat, pal)
+  }
+
+  if (style === 'hearth') {
+    const envelope = smoothstep(0.02, 0.12, t) * (1 - smoothstep(0.72, 1.0, t))
+    const heat = clamp((0.36 + n * 0.4 + n2 * 0.16 + sway * 0.22) * envelope + baseGlow * 0.42)
+    return flameRamp(heat, pal)
+  }
+
+  if (style === 'ember') {
+    const envelope = smoothstep(0.02, 0.14, t) * (1 - smoothstep(0.58, 0.98, t))
+    const heat = clamp((0.22 + n * 0.58 + sway * 0.2) * envelope + baseGlow * 0.34)
+    return flameRamp(heat * 0.88, pal)
+  }
+
+  // Generic campfire / flame: irregular tongues rise up the full stick.
+  const nA = fbm1(t * 15 - time * 2.9 * sp + seed * 0.13, seed)
+  const nB = noise1(t * 33 - time * 4.8 * sp + seed * 0.31, seed + 11)
+  const nC = noise1(t * 49 - time * 6.2 * sp + seed * 0.7, seed + 23)
+  const envelope = smoothstep(0.012, 0.06, t) * (1 - smoothstep(0.86, 1.0, t))
+  const heatRaw = clamp((nA * 0.56 + nB * 0.28 + nC * 0.16 + sway * 0.12 - 0.06) * envelope + baseGlow * 0.44)
+  const topEmber = smoothstep(0.5, 1.0, t) * (0.07 + 0.09 * n)
+  const heat = smoothstep(0.04, 0.86, heatRaw) + topEmber
+  return flameRamp(heat, pal)
+}
+
+function dotContribution(dots: Dot[], kind: 'firefly' | 'sparkle' | 'ash', t: number, time: number) {
+  const result: { color: number; amount: number }[] = []
+  for (const dot of dots) {
+    let center: number
+    let twinkle: number
+    let width = dot.width
+    if (kind === 'firefly') {
+      center = dot.height + Math.sin(time * dot.wobbleSpeed + dot.phase) * dot.wobble
+      const glow = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(time * dot.twinkleSpeed + dot.phase))
+      twinkle = glow * glow
+      width = dot.width * (0.85 + 0.25 * Math.sin(time * 1.3 + dot.phase))
+    } else if (kind === 'ash') {
+      center = fract(dot.height + time * dot.drift + dot.phase * 0.02)
+      center = 0.06 + center * 0.88
+      twinkle = 0.4 + 0.4 * Math.sin(time * dot.twinkleSpeed + dot.phase)
+    } else {
+      center = dot.height + Math.sin(time * dot.wobbleSpeed + dot.phase) * dot.wobble
+      center = clamp(center, 0.04, 0.96)
+      twinkle = Math.pow(Math.max(0, Math.sin(time * dot.twinkleSpeed + dot.phase)), 4)
+    }
+    const d = (t - center) / width
+    if (Math.abs(d) > 3) continue
+    const gauss = Math.exp(-d * d)
+    const amount = gauss * twinkle
+    if (amount > 0.01) result.push({ color: dot.color, amount })
+  }
+  return result
+}
+
+function renderEffectZones(info: EffectInfo, time: number, write: (i: number, r: number, g: number, b: number) => void) {
+  const { style, palette, seed, speed } = info
+  const seedF = (seed % 97) + 1
+  const [p0, p1, p2] = [palette[0] ?? [1, 1, 1], palette[1] ?? palette[0] ?? [1, 1, 1], palette[2] ?? [1, 1, 1]] as [RGB, RGB, RGB]
+
+  for (let i = 0; i < ZONE_COUNT; i++) {
+    const t = (i + 0.5) / ZONE_COUNT
+    let color: RGB = [0, 0, 0]
+
+    if (style === 'flame' || style === 'coals' || style === 'ember' || style === 'lava' || style === 'candle' || style === 'wick' || style === 'kindle' || style === 'hearth' || style === 'flick') {
+      color = flameZone(style, t, time, info)
+    } else     if (style === 'firefly') {
+      const ambient = 0.025 + 0.02 * Math.sin(t * 5 - time * 0.7 + seed)
+      color = [ambient * 0.5, ambient * 0.9, ambient * 0.45]
+      for (const hit of dotContribution(info.dots, 'firefly', t, time)) {
+        const dotColor = hit.color > 0.55 ? [0.92, 1, 0.35] as RGB : hit.color > 0.25 ? [1, 0.86, 0.22] as RGB : [0.55, 1, 0.42] as RGB
+        color = mixRgb(color, dotColor, clamp(hit.amount * 0.95))
+      }
+    } else if (style === 'ash') {
+      color = scaleRgb(flameZone('ember', t, time, info), 0.68)
+      for (const hit of dotContribution(info.dots, 'ash', t, time)) {
+        const dotColor: RGB = hit.color > 0.55 ? [0.86, 0.82, 0.76] : [1, 0.55, 0.24]
+        color = mixRgb(color, dotColor, clamp(hit.amount * 0.9))
+      }
+
+    } else if (style === 'rainbow') {
+      const hue = fract(t * 0.92 + time * 0.09 * speed + seed * 0.01)
+      const light = 0.52 + 0.07 * Math.sin(t * 7 - time * 1.4 + seed)
+      color = hslToRgb(hue, 0.95, light)
+    } else if (style === 'gradient') {
+      const shift = 0.035 * Math.sin(time * 0.55 + seed)
+      const pos = clamp(t + shift)
+      let c: RGB
+      if (pos < 0.5) c = mixRgb(p0, p1, smoothstep(0.0, 1.0, pos * 2))
+      else c = mixRgb(p1, p2, smoothstep(0.0, 1.0, (pos - 0.5) * 2))
+      const bright = 0.78 + 0.16 * Math.sin(t * 8 - time * 1.2 * speed + seed)
+      color = scaleRgb(c, bright)
+    } else if (style === 'flow') {
+      const phase = t * 1.35 - time * 0.26 * speed + seed * 0.02
+      const mixA = 0.5 + 0.5 * Math.sin(phase * Math.PI * 2)
+      const mixB = 0.5 + 0.5 * Math.sin(phase * Math.PI * 3.3 - time * 0.45 + seed)
+      let c = mixRgb(p0, p1, smoothstep(0.12, 0.88, mixA))
+      c = mixRgb(c, p2, smoothstep(0.35, 0.95, mixB) * 0.65)
+      const band = 0.62 + 0.36 * Math.sin(t * 7.5 - time * 1.7 * speed + seed + Math.sin(t * 3.1 + time * 0.5) * 1.3)
+      color = scaleRgb(c, band)
+    } else if (style === 'festival') {
+      const band = 0.5 + 0.5 * Math.sin((t * 4.2 - time * 0.22 * speed + seed * 0.01) * Math.PI * 2)
+      const wave = 0.5 + 0.5 * Math.sin((t * 9 + time * 0.35) * Math.PI * 2 + seed)
+      let c = mixRgb(p0, p1, smoothstep(0.18, 0.82, band))
+      c = mixRgb(c, p2, smoothstep(0.35, 0.95, wave) * 0.35)
+      color = scaleRgb(c, 0.66 + 0.34 * band)
+    } else if (style === 'sparkle') {
+      const baseColor = mixRgb(p0, p1, t)
+      const base = 0.1 + 0.07 * Math.sin(t * 5 - time * 0.9 + seed)
+      color = scaleRgb(baseColor, base)
+      for (const hit of dotContribution(info.dots, 'ash', t, time)) {
+        const c = hit.color > 0.5 ? p2 : hit.color > 0.25 ? p1 : p0
+        color = mixRgb(color, c, clamp(hit.amount * 1.1))
+      }
+    } else if (style === 'thunder') {
+      const base = 0.08 + 0.06 * fbm1(t * 4 - time * 0.4 + seedF, seedF)
+      color = mixRgb([0.02, 0.04, 0.16], [0.12, 0.2, 0.55], base * 4)
+      color = scaleRgb(color, 0.55 + 0.25 * Math.sin(t * 9 - time * 0.9 + seed))
+      const bolt = Math.pow(Math.max(0, Math.sin(time * 1.05 + seedF) * Math.sin(time * 2.7 + seedF * 0.3)), 14)
+      if (bolt > 0.02) {
+        const center = 0.25 + 0.55 * fract(time * 0.37 + seedF * 0.01)
+        const strike = Math.exp(-Math.pow((t - center) / 0.18, 2))
+        color = mixRgb(color, [0.82, 0.92, 1], clamp(bolt * strike * 1.3))
+      }
+    } else if (style === 'breathe') {
+      const breath = 0.55 + 0.35 * Math.sin(time * 1.1 * speed + seed)
+      const spot = 0.65 + 0.35 * Math.sin(t * 3.2 + time * 0.28 + seed)
+      const c = mixRgb(p0, p1, smoothstep(0.2, 0.9, t))
+      color = scaleRgb(c, (0.28 + 0.5 * breath) * (0.65 + 0.35 * spot))
+    }
+
+    write(i, color[0], color[1], color[2])
+  }
+}
+
+function staticRgb(state: Props): RGB {
+  if (state.mode === 'color') {
+    const [r = 0, g = 0, b = 0, w = 0] = state.rgbw
+    if (!r && !g && !b && !w) return [1, 1, 1]
+    const white = clamp(w / 255)
+    return [clamp(r / 255 + white), clamp(g / 255 + white), clamp(b / 255 + white)]
+  }
+  // Real frosted bulbs look softer than the raw colour-temperature curve.
+  return mixRgb(kelvinToRgb(state.cct), [1, 0.985, 0.95], 0.38)
 }
 
 function makeGlowTexture() {
@@ -75,8 +499,8 @@ function makeGlowTexture() {
   const ctx = canvas.getContext('2d')!
   const grad = ctx.createRadialGradient(128, 128, 0, 128, 128, 128)
   grad.addColorStop(0, 'rgba(255,255,255,1)')
-  grad.addColorStop(0.22, 'rgba(255,255,255,0.56)')
-  grad.addColorStop(0.5, 'rgba(255,255,255,0.16)')
+  grad.addColorStop(0.24, 'rgba(255,255,255,0.52)')
+  grad.addColorStop(0.55, 'rgba(255,255,255,0.14)')
   grad.addColorStop(1, 'rgba(255,255,255,0)')
   ctx.fillStyle = grad
   ctx.fillRect(0, 0, 256, 256)
@@ -85,90 +509,21 @@ function makeGlowTexture() {
   return texture
 }
 
-function makeWallTexture() {
+function makeBackdropTexture() {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 512
   const ctx = canvas.getContext('2d')!
-  ctx.fillStyle = '#1f2b3b'
+  const grad = ctx.createRadialGradient(256, 230, 20, 256, 256, 420)
+  grad.addColorStop(0, '#1c2432')
+  grad.addColorStop(0.45, '#101620')
+  grad.addColorStop(0.8, '#080b11')
+  grad.addColorStop(1, '#040609')
+  ctx.fillStyle = grad
   ctx.fillRect(0, 0, 512, 512)
-  // Horizontal house siding with a thin shadow under each board.
-  for (let y = 0; y < 512; y += 58) {
-    ctx.fillStyle = 'rgba(0,0,0,0.30)'
-    ctx.fillRect(0, y, 512, 3)
-    ctx.fillStyle = 'rgba(255,255,255,0.035)'
-    ctx.fillRect(0, y + 3, 512, 2)
-  }
-  // Subtle wood grain.
-  for (let i = 0; i < 900; i++) {
-    ctx.fillStyle = `rgba(255,255,255,${Math.random() * 0.022})`
-    ctx.fillRect(Math.random() * 512, Math.random() * 512, 1, 4 + Math.random() * 14)
-  }
   const texture = new THREE.CanvasTexture(canvas)
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping
-  texture.repeat.set(2, 2)
   texture.colorSpace = THREE.SRGBColorSpace
   return texture
 }
-
-const FLAME_VERT = `
-varying vec2 vUv;
-void main() {
-  vUv = uv;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}
-`
-
-const FLAME_FRAG = `
-uniform float uTime;
-uniform float uIntensity;
-uniform float uSeed;
-varying vec2 vUv;
-
-float hash(vec2 p) {
-  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-float noise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
-             mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
-}
-float fbm(vec2 p) {
-  float v = 0.0;
-  float a = 0.55;
-  for (int i = 0; i < 4; i++) {
-    v += a * noise(p);
-    p = p * 2.03 + vec2(3.1, 1.7);
-    a *= 0.5;
-  }
-  return v;
-}
-
-void main() {
-  vec2 uv = vUv;
-  float y = uv.y;
-  float n = fbm(vec2(uv.x * 3.1 + uSeed, y * 2.1 - uTime * 1.85));
-  float n2 = fbm(vec2(uv.x * 2.2 - uSeed, y * 1.5 - uTime * 2.65));
-  float center = 0.5 + (n2 - 0.5) * 0.30 * y;
-  float width = mix(0.36, 0.07, y) + (n - 0.5) * 0.18 * (1.0 - y * 0.5);
-  float d = abs(uv.x - center);
-  float shape = 1.0 - smoothstep(width * 0.15, width, d);
-  float vertical = smoothstep(0.0, 0.08, y) * (1.0 - smoothstep(0.68, 1.0, y));
-  float cut = smoothstep(0.22, 0.68, n + (1.0 - y) * 0.38);
-  float alpha = shape * vertical * cut * uIntensity;
-
-  vec3 edge = vec3(0.72, 0.07, 0.01);
-  vec3 mid = vec3(1.0, 0.32, 0.02);
-  vec3 core = vec3(1.0, 0.82, 0.35);
-  vec3 col = mix(edge, mid, smoothstep(0.0, 0.55, shape));
-  col = mix(col, core, smoothstep(0.55, 1.0, shape) * (1.0 - y * 0.9));
-  col = mix(vec3(0.08, 0.18, 1.0), col, smoothstep(0.0, 0.10, y));
-  gl_FragColor = vec4(col, clamp(alpha * 1.15, 0.0, 0.96));
-}
-`
-
-const glassBase = new THREE.Color(0xa9c4df)
 
 function stateLabel(props: Props) {
   if (!props.online) return 'Offline'
@@ -199,7 +554,7 @@ export default function LightPreview3D(props: Props) {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
     renderer.outputColorSpace = THREE.SRGBColorSpace
     renderer.toneMapping = THREE.ACESFilmicToneMapping
-    renderer.toneMappingExposure = 1.2
+    renderer.toneMappingExposure = 1.08
     const canvas = renderer.domElement
     canvas.style.width = '100%'
     canvas.style.height = '100%'
@@ -208,133 +563,119 @@ export default function LightPreview3D(props: Props) {
     host.appendChild(canvas)
 
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color(0x05080e)
-    scene.fog = new THREE.Fog(0x05080e, 6.5, 13)
+    scene.background = new THREE.Color(0x05080d)
+    scene.fog = new THREE.Fog(0x05080d, 7, 14)
 
-    const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 50)
-    camera.position.set(0, 0.18, 4.15)
-    camera.lookAt(0, -0.02, 0)
+    const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 50)
+    camera.position.set(0, 0.16, 5.0)
+    camera.lookAt(0, 0.02, 0)
 
-    // ── Room / wall ──────────────────────────────────────────────────────────
-    const hemi = new THREE.HemisphereLight(0xa8c0de, 0x080b10, 0.85)
-    scene.add(hemi)
-    const fill = new THREE.DirectionalLight(0xc2d4ec, 1.2)
-    fill.position.set(-2.5, 3.2, 4)
-    scene.add(fill)
-    const rim = new THREE.DirectionalLight(0x6d8cb8, 0.7)
-    rim.position.set(3, 1.5, -2)
-    scene.add(rim)
-
-    const wallTexture = makeWallTexture()
-    const wall = new THREE.Mesh(
-      new THREE.PlaneGeometry(12, 8),
-      new THREE.MeshStandardMaterial({ map: wallTexture, roughness: 0.94, metalness: 0.02 }),
+    // ── Studio backdrop, floor and lights ────────────────────────────────────
+    const backdropTexture = makeBackdropTexture()
+    const backdrop = new THREE.Mesh(
+      new THREE.PlaneGeometry(18, 11),
+      new THREE.MeshBasicMaterial({ map: backdropTexture, toneMapped: false }),
     )
-    wall.position.set(0, 0.2, -0.9)
-    scene.add(wall)
+    backdrop.position.set(0, 0.3, -2.6)
+    scene.add(backdrop)
 
     const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(12, 8),
-      new THREE.MeshStandardMaterial({ color: 0x0d1118, roughness: 0.82, metalness: 0.05 }),
+      new THREE.PlaneGeometry(18, 10),
+      new THREE.MeshStandardMaterial({ color: 0x0e131c, roughness: 0.52, metalness: 0.18 }),
     )
     floor.rotation.x = -Math.PI / 2
-    floor.position.set(0, -1.45, 0.5)
+    floor.position.set(0, -1.15, 0.4)
     scene.add(floor)
 
-    // ── Lantern fixture ──────────────────────────────────────────────────────
-    const metal = new THREE.MeshStandardMaterial({ color: 0x37424f, roughness: 0.38, metalness: 0.64 })
-    const metalDark = new THREE.MeshStandardMaterial({ color: 0x242c37, roughness: 0.45, metalness: 0.6 })
-    const fixture = new THREE.Group()
-    scene.add(fixture)
+    scene.add(new THREE.HemisphereLight(0xa9c1df, 0x070a10, 0.85))
+    const keyLight = new THREE.DirectionalLight(0xd4e2f4, 1.25)
+    keyLight.position.set(-2.4, 3.2, 4.2)
+    scene.add(keyLight)
+    const rimLight = new THREE.DirectionalLight(0x6a8cba, 0.7)
+    rimLight.position.set(2.8, 1.4, -2)
+    scene.add(rimLight)
 
-    // Wall backplate.
-    const backplate = new THREE.Mesh(new THREE.BoxGeometry(0.94, 1.66, 0.12), metal)
-    backplate.position.set(0, 0.02, -0.82)
-    fixture.add(backplate)
-    const plateTop = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.08, 16), metalDark)
-    plateTop.rotation.x = Math.PI / 2
-    plateTop.position.set(0, 0.86, -0.81)
-    fixture.add(plateTop)
-    const plateBottom = plateTop.clone()
-    plateBottom.position.set(0, -0.82, -0.81)
-    fixture.add(plateBottom)
+    // ── Linkind Smart Light Stick (T19) body ─────────────────────────────────
+    // Real size: 57 mm wide × 131 mm tall, with a frosted cylinder, 50 zones,
+    // and an E26 screw base. Units here: 57 mm = 1.0.
+    const bulbGroup = new THREE.Group()
+    bulbGroup.position.y = -0.69
+    scene.add(bulbGroup)
 
-    // Wall arm.
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.11, 0.66), metal)
-    arm.position.set(0, 0.80, -0.49)
-    fixture.add(arm)
-    const armBrace = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.08), metalDark)
-    armBrace.position.set(0, 0.68, -0.76)
-    fixture.add(armBrace)
+    const zoneBytes = new Uint8Array(ZONE_COUNT * 4)
+    const zoneTexture = new THREE.DataTexture(zoneBytes, 1, ZONE_COUNT, THREE.RGBAFormat)
+    zoneTexture.colorSpace = THREE.SRGBColorSpace
+    zoneTexture.magFilter = THREE.LinearFilter
+    zoneTexture.minFilter = THREE.LinearFilter
+    zoneTexture.generateMipmaps = false
+    zoneTexture.flipY = false
+    zoneTexture.needsUpdate = true
 
-    // Roof and base.
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(0.67, 0.38, 4), metal)
-    roof.rotation.y = Math.PI / 4
-    roof.position.set(0, 0.77, 0)
-    fixture.add(roof)
-    const base = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.11, 0.9), metal)
-    base.position.set(0, -0.69, 0)
-    fixture.add(base)
-    const finial = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.18, 8), metalDark)
-    finial.rotation.x = Math.PI
-    finial.position.set(0, -0.83, 0)
-    fixture.add(finial)
-
-    // Corner posts and glass panes.
-    for (const sx of [-1, 1]) {
-      for (const sz of [-1, 1]) {
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.055, 1.22, 0.055), metalDark)
-        post.position.set(sx * 0.40, -0.06, sz * 0.40)
-        fixture.add(post)
-      }
-    }
-    const glass = new THREE.MeshStandardMaterial({
-      color: 0xb7d2ea,
-      transparent: true,
-      opacity: 0.10,
-      roughness: 0.08,
-      metalness: 0.15,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    })
-    const paneGeometry = new THREE.PlaneGeometry(0.75, 1.16)
-    const frontPane = new THREE.Mesh(paneGeometry, glass)
-    frontPane.position.set(0, -0.06, 0.405)
-    fixture.add(frontPane)
-    const backPane = new THREE.Mesh(paneGeometry, glass)
-    backPane.position.set(0, -0.06, -0.405)
-    backPane.rotation.y = Math.PI
-    fixture.add(backPane)
-    const leftPane = new THREE.Mesh(paneGeometry, glass)
-    leftPane.position.set(-0.405, -0.06, 0)
-    leftPane.rotation.y = Math.PI / 2
-    fixture.add(leftPane)
-    const rightPane = new THREE.Mesh(paneGeometry, glass)
-    rightPane.position.set(0.405, -0.06, 0)
-    rightPane.rotation.y = -Math.PI / 2
-    fixture.add(rightPane)
-
-    // Socket and bulb.
-    const socket = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.125, 0.20, 16), metalDark)
-    socket.position.set(0, 0.36, 0.01)
-    fixture.add(socket)
-    const bulbMaterial = new THREE.MeshStandardMaterial({
-      color: 0x27303b,
-      emissive: 0x000000,
+    const offDiffuserColor = new THREE.Color(0xd7dbe0)
+    const onDiffuserColor = new THREE.Color(0x000000)
+    // Lambert keeps the frosted plastic matte: no shiny spot when lit.
+    const diffuserMaterial = new THREE.MeshLambertMaterial({
+      color: offDiffuserColor.clone(),
+      emissive: new THREE.Color(0xffffff),
+      emissiveMap: zoneTexture,
       emissiveIntensity: 0,
-      roughness: 0.22,
-      metalness: 0.05,
     })
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.18, 32, 24), bulbMaterial)
-    bulb.position.set(0, 0.02, 0.0)
-    fixture.add(bulb)
 
-    // Point light inside the lantern.
-    const bulbLight = new THREE.PointLight(0xffffff, 0, 9, 2)
-    bulbLight.position.set(0, 0.05, 0.12)
-    scene.add(bulbLight)
+    const diffuserProfile = [
+      new THREE.Vector2(0.0, 0.0),
+      new THREE.Vector2(0.43, 0.0),
+      new THREE.Vector2(0.482, 0.025),
+      new THREE.Vector2(0.5, 0.095),
+      new THREE.Vector2(0.5, 1.67),
+      new THREE.Vector2(0.49, 1.755),
+      new THREE.Vector2(0.452, 1.815),
+      new THREE.Vector2(0.375, 1.847),
+      new THREE.Vector2(0.22, 1.86),
+      new THREE.Vector2(0.0, 1.865),
+    ]
+    const diffuserGeometry = new THREE.LatheGeometry(diffuserProfile, 64)
+    // LatheGeometry spaces V by profile point, not height. Remap V to the real
+    // height so the 50 zones line up evenly along the frosted cylinder.
+    const diffuserPositions = diffuserGeometry.attributes.position
+    const diffuserUvs = diffuserGeometry.attributes.uv
+    for (let i = 0; i < diffuserPositions.count; i++) {
+      diffuserUvs.setY(i, clamp(diffuserPositions.getY(i) / 1.865))
+    }
+    diffuserUvs.needsUpdate = true
+    const diffuser = new THREE.Mesh(diffuserGeometry, diffuserMaterial)
+    bulbGroup.add(diffuser)
 
-    // Glow around the lantern and on the wall.
+    // Thin white neck ring where the diffuser meets the E26 base.
+    const neckMaterial = new THREE.MeshStandardMaterial({ color: 0xcfd4da, roughness: 0.5, metalness: 0.05 })
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.265, 0.25, 0.05, 40), neckMaterial)
+    neck.position.y = -0.018
+    bulbGroup.add(neck)
+
+    // E26 screw base, with thread ridges and dark insulator.
+    const screwMaterial = new THREE.MeshStandardMaterial({ color: 0xa9afb8, roughness: 0.38, metalness: 0.55 })
+    const screw = new THREE.Mesh(new THREE.CylinderGeometry(0.235, 0.215, 0.35, 40), screwMaterial)
+    screw.position.y = -0.215
+    bulbGroup.add(screw)
+    for (let i = 0; i < 5; i++) {
+      const y = -0.065 - i * 0.066
+      const radius = 0.238 - i * 0.0038
+      const ridge = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.015, 8, 44), screwMaterial)
+      ridge.rotation.x = Math.PI / 2
+      ridge.position.y = y
+      bulbGroup.add(ridge)
+    }
+    const insulator = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.175, 0.15, 0.075, 28),
+      new THREE.MeshStandardMaterial({ color: 0x15171b, roughness: 0.55, metalness: 0.1 }),
+    )
+    insulator.position.y = -0.425
+    bulbGroup.add(insulator)
+    const contact = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.04, 0.025, 18), screwMaterial)
+    contact.position.y = -0.47
+    bulbGroup.add(contact)
+
+    // Soft glow for the colour pool and halo.
+    const averageColor = new THREE.Color(0xffffff)
     const glowTexture = makeGlowTexture()
     const glowMaterial = new THREE.SpriteMaterial({
       map: glowTexture,
@@ -342,91 +683,41 @@ export default function LightPreview3D(props: Props) {
       opacity: 0,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
-      depthTest: false,
     })
     const glow = new THREE.Sprite(glowMaterial)
-    glow.position.set(0, 0.02, 0.14)
-    glow.scale.set(3, 3, 1)
-    glow.renderOrder = 4
+    glow.position.set(0, 0.08, -0.55)
+    glow.scale.set(4.6, 4.0, 1)
+    glow.renderOrder = 1
     scene.add(glow)
 
-    const wallGlowMaterial = new THREE.SpriteMaterial({
+    const floorGlowMaterial = new THREE.MeshBasicMaterial({
       map: glowTexture,
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
-      depthTest: true,
+      toneMapped: false,
     })
-    const wallGlow = new THREE.Sprite(wallGlowMaterial)
-    wallGlow.position.set(0, 0.05, -0.72)
-    wallGlow.scale.set(4.6, 4.6, 1)
-    wallGlow.renderOrder = 2
-    scene.add(wallGlow)
-
-    // Flame shader for flame-like presets.
-    const flameMaterial = new THREE.ShaderMaterial({
-      uniforms: {
-        uTime: { value: 0 },
-        uIntensity: { value: 0 },
-        uSeed: { value: 0 },
-      },
-      vertexShader: FLAME_VERT,
-      fragmentShader: FLAME_FRAG,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.NormalBlending,
-      side: THREE.DoubleSide,
-    })
-    const flamePlane = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 1.02), flameMaterial)
-    flamePlane.position.set(0, -0.03, 0.22)
-    flamePlane.visible = false
-    flamePlane.renderOrder = 8
-    scene.add(flamePlane)
-
-    // Sparkle/flow particles for non-flame effects.
-    const POINT_COUNT = 74
-    const pointPositions = new Float32Array(POINT_COUNT * 3)
-    const pointColors = new Float32Array(POINT_COUNT * 3)
-    const pointSeeds = Array.from({ length: POINT_COUNT }, () => ({
-      phase: Math.random() * Math.PI * 2,
-      speed: 0.35 + Math.random() * 0.85,
-      radius: 0.22 + Math.random() * 0.78,
-      height: Math.random(),
-      size: Math.random(),
-    }))
-    const pointsGeometry = new THREE.BufferGeometry()
-    pointsGeometry.setAttribute('position', new THREE.BufferAttribute(pointPositions, 3))
-    pointsGeometry.setAttribute('color', new THREE.BufferAttribute(pointColors, 3))
-    const pointsMaterial = new THREE.PointsMaterial({
-      map: glowTexture,
-      size: 0.16,
-      transparent: true,
-      opacity: 0,
-      vertexColors: true,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      sizeAttenuation: true,
-    })
-    const particles = new THREE.Points(pointsGeometry, pointsMaterial)
-    particles.visible = false
-    particles.renderOrder = 5
-    scene.add(particles)
+    const floorGlow = new THREE.Mesh(new THREE.PlaneGeometry(5.0, 3.0), floorGlowMaterial)
+    floorGlow.rotation.x = -Math.PI / 2
+    floorGlow.position.set(0, -1.144, 0.35)
+    floorGlow.renderOrder = 2
+    scene.add(floorGlow)
 
     // ── Animation ────────────────────────────────────────────────────────────
-    const targetColor = new THREE.Color(0xffffff)
-    const currentColor = new THREE.Color(0xffffff)
+    const currentStatic: RGB = [1, 1, 1]
     const scratchColor = new THREE.Color()
-    const whiteColor = new THREE.Color(0xffffff)
     let smoothLevel = 0
-    let flameAmount = 0
-    let particleAmount = 0
+    let onFade = 0
     let theta = 0
     let targetTheta = 0
     let dragging = false
     let lastPointerX = 0
     let lastTime = 0
     let raf = 0
+    let effectInfo = describeEffect('')
+    let effectName = ''
+    let uploadedZones = false
 
     function resize() {
       const width = Math.max(1, host!.clientWidth)
@@ -448,7 +739,7 @@ export default function LightPreview3D(props: Props) {
       if (!dragging) return
       const dx = event.clientX - lastPointerX
       lastPointerX = event.clientX
-      targetTheta = Math.max(-0.62, Math.min(0.62, targetTheta + dx * 0.008))
+      targetTheta = clamp(targetTheta + dx * 0.008, -0.62, 0.62)
     }
     function onPointerUp(event: PointerEvent) {
       dragging = false
@@ -467,158 +758,87 @@ export default function LightPreview3D(props: Props) {
 
       const state = stateRef.current
       const isOn = state.on
-      const brightness = Math.max(0.02, Math.min(1, state.brightness / 100))
-      const effectOn = isOn && state.mode === 'effect' && !!state.effect
-      const kind = effectOn ? effectKind(state.effect) : null
-      const seed = effectOn ? hashString(state.effect) : 0
-      const baseHue = effectOn ? effectBaseHue(state.effect) : 0
+      const brightness = Math.max(0.01, Math.min(1, state.brightness / 100))
+      const targetLevel = isOn ? Math.pow(brightness, 0.85) : 0
+      smoothLevel += (targetLevel - smoothLevel) * (1 - Math.exp(-dt * 8))
+      onFade += ((isOn ? 1 : 0) - onFade) * (1 - Math.exp(-dt * 10))
+      if (smoothLevel < 0.0025 && !isOn) smoothLevel = 0
+      if (onFade < 0.002 && !isOn) onFade = 0
 
-      let level = isOn ? Math.pow(brightness, 0.85) : 0
-      let pulse = 1
-      let flameFlicker = 1
+      const effectActive = isOn && state.mode === 'effect' && !!state.effect
+      if (effectActive && state.effect !== effectName) {
+        effectName = state.effect
+        effectInfo = describeEffect(effectName)
+      }
 
-      if (!isOn) {
-        targetColor.setHex(0x8b95a5)
-      } else if (effectOn && kind === 'flame') {
-        flameFlicker = 0.82 + 0.18 * Math.sin(time * 11.3 + seed) * Math.sin(time * 7.7 + seed * 0.3) + 0.06 * Math.sin(time * 23.1)
-        targetColor.setHSL(0.065 + 0.012 * Math.sin(time * 5.1 + seed), 0.96, 0.55)
-        level *= 0.88 + 0.12 * flameFlicker
-      } else if (effectOn && kind === 'rainbow') {
-        targetColor.setHSL((time * 0.09 + baseHue) % 1, 0.86, 0.58)
-      } else if (effectOn && kind === 'flow') {
-        const hue = (baseHue + 0.06 * Math.sin(time * 0.55) + 0.025 * Math.sin(time * 0.23 + 1.7) + 1) % 1
-        targetColor.setHSL(hue, 0.8, 0.57)
-        pulse = 0.9 + 0.1 * Math.sin(time * 1.15)
-      } else if (effectOn && kind === 'sparkle') {
-        const hue = (baseHue + 0.035 * Math.sin(time * 0.7)) % 1
-        targetColor.setHSL(hue, 0.82, 0.62)
-        pulse = 0.86 + 0.14 * Math.sin(time * 3.2)
-      } else if (effectOn) {
-        const hue = (baseHue + 0.045 * Math.sin(time * 0.6)) % 1
-        targetColor.setHSL(hue, 0.82, 0.56)
-        pulse = 0.72 + 0.28 * Math.sin(time * 2.4)
-      } else if (state.mode === 'color') {
-        const [r = 0, g = 0, b = 0, w = 0] = state.rgbw
-        if (!r && !g && !b && !w) {
-          targetColor.copy(whiteColor)
-        } else {
-          const white = clampByte(w) / 255
-          const red = Math.min(1, clampByte(r) / 255 + white)
-          const green = Math.min(1, clampByte(g) / 255 + white)
-          const blue = Math.min(1, clampByte(b) / 255 + white)
-          targetColor.setRGB(red, green, blue, THREE.SRGBColorSpace)
+      let sumR = 0
+      let sumG = 0
+      let sumB = 0
+
+      if (effectActive) {
+        renderEffectZones(effectInfo, time, (index, r, g, b) => {
+          const offset = index * 4
+          zoneBytes[offset] = Math.round(clamp(r) * 255)
+          zoneBytes[offset + 1] = Math.round(clamp(g) * 255)
+          zoneBytes[offset + 2] = Math.round(clamp(b) * 255)
+          zoneBytes[offset + 3] = 255
+          sumR += r
+          sumG += g
+          sumB += b
+        })
+        zoneTexture.needsUpdate = true
+        uploadedZones = true
+      } else if (isOn) {
+        const target = staticRgb(state)
+        const ease = 1 - Math.exp(-dt * 8)
+        currentStatic[0] += (target[0] - currentStatic[0]) * ease
+        currentStatic[1] += (target[1] - currentStatic[1]) * ease
+        currentStatic[2] += (target[2] - currentStatic[2]) * ease
+        const r = currentStatic[0]
+        const g = currentStatic[1]
+        const b = currentStatic[2]
+        for (let i = 0; i < ZONE_COUNT; i++) {
+          const offset = i * 4
+          zoneBytes[offset] = Math.round(r * 255)
+          zoneBytes[offset + 1] = Math.round(g * 255)
+          zoneBytes[offset + 2] = Math.round(b * 255)
+          zoneBytes[offset + 3] = 255
         }
+        zoneTexture.needsUpdate = true
+        uploadedZones = true
+        sumR = r * ZONE_COUNT
+        sumG = g * ZONE_COUNT
+        sumB = b * ZONE_COUNT
       } else {
-        targetColor.setStyle(kelvinToHex(state.cct))
+        effectName = ''
       }
 
-      const ease = 1 - Math.exp(-dt * 9)
-      smoothLevel += (level - smoothLevel) * ease
-      currentColor.lerp(targetColor, 1 - Math.exp(-dt * 8))
+      const avgR = clamp(sumR / ZONE_COUNT)
+      const avgG = clamp(sumG / ZONE_COUNT)
+      const avgB = clamp(sumB / ZONE_COUNT)
+      const maxAvg = Math.max(avgR, avgG, avgB)
+      averageColor.setRGB(avgR, avgG, avgB, THREE.SRGBColorSpace)
 
-      // Bulb. Flame effects keep the bulb dimmer so the flame shape shows.
-      const isFlame = effectOn && kind === 'flame'
-      bulbMaterial.emissive.copy(currentColor)
-      bulbMaterial.emissiveIntensity = isOn ? 0.04 + smoothLevel * (isFlame ? 0.42 : 1.05) : 0
-      bulbMaterial.color.copy(currentColor).lerp(whiteColor, isFlame ? 0.05 : 0.22)
-      if (!isOn) bulbMaterial.color.setHex(0x27303b)
+      // Diffuser: frosted white when off, glowing zones when on.
+      diffuserMaterial.emissiveIntensity = smoothLevel * 1.12
+      diffuserMaterial.color.copy(offDiffuserColor).lerp(onDiffuserColor, onFade)
 
-      // Glass picks up a little of the light.
-      glass.opacity = 0.075 + smoothLevel * 0.055
-      glass.color.copy(glassBase).lerp(currentColor, smoothLevel * 0.35)
+      // Soft light from the stick onto the backdrop and floor.
+      glowMaterial.color.copy(averageColor)
+      glowMaterial.opacity = smoothLevel * Math.min(0.58, 0.10 + maxAvg * 0.48)
+      floorGlowMaterial.color.copy(averageColor)
+      floorGlowMaterial.opacity = smoothLevel * Math.min(0.7, 0.10 + maxAvg * 0.62)
 
-      // Glow and point light.
-      const glowPulse = effectOn ? (kind === 'flame' ? flameFlicker : pulse) : 1
-      glowMaterial.color.copy(currentColor)
-      glowMaterial.opacity = Math.min(0.62, smoothLevel * 0.48 * glowPulse)
-      const glowScale = 1.45 + smoothLevel * 1.35
-      glow.scale.set(glowScale, glowScale, 1)
-
-      wallGlowMaterial.color.copy(currentColor)
-      wallGlowMaterial.opacity = Math.min(0.42, smoothLevel * 0.22 * glowPulse)
-      const wallScale = 3.7 + smoothLevel * 1.6
-      wallGlow.scale.set(wallScale, wallScale, 1)
-
-      bulbLight.color.copy(currentColor)
-      bulbLight.intensity = smoothLevel * 15 * glowPulse
-
-      // Flame plane.
-      const flameTarget = isOn && effectOn && kind === 'flame' ? 1 : 0
-      flameAmount += (flameTarget - flameAmount) * (1 - Math.exp(-dt * 12))
-      flameMaterial.uniforms.uTime.value = time
-      flameMaterial.uniforms.uIntensity.value = smoothLevel * flameAmount
-      flameMaterial.uniforms.uSeed.value = (seed % 97) / 10
-      flamePlane.visible = flameAmount > 0.01
-      if (flamePlane.visible) flamePlane.quaternion.copy(camera.quaternion)
-
-      // Particles for non-flame effects.
-      const particleTarget = isOn && effectOn && kind !== 'flame' ? 1 : 0
-      particleAmount += (particleTarget - particleAmount) * (1 - Math.exp(-dt * 10))
-      particles.visible = particleAmount > 0.01
-      if (particles.visible) {
-        pointsMaterial.opacity = particleAmount * 0.92
-        const pointSeed = (seed % 1000) / 1000
-        for (let i = 0; i < POINT_COUNT; i++) {
-          const p = pointSeeds[i]
-          let x: number
-          let y: number
-          let z: number
-          let hue: number
-          let value = 0.7
-
-          if (kind === 'rainbow') {
-            const angle = p.phase + time * 0.45 * p.speed
-            const radius = 0.14 + p.radius * 0.19
-            x = Math.cos(angle) * radius
-            z = Math.sin(angle) * radius
-            y = -0.52 + ((p.height + time * 0.055 * p.speed) % 1) * 1.0
-            hue = (time * 0.11 + p.height * 0.8 + pointSeed) % 1
-            value = 0.72 + 0.28 * Math.sin(time * 3.1 + p.phase)
-          } else if (kind === 'flow') {
-            x = Math.sin(p.phase + time * 0.65 * p.speed + p.height * 4) * (0.09 + p.radius * 0.20)
-            z = Math.cos(p.phase * 1.3 + time * 0.5 * p.speed) * (0.08 + p.radius * 0.18)
-            y = -0.52 + p.height * 1.0
-            hue = (baseHue + p.height * 0.16 + Math.sin(time * 0.6 + p.phase) * 0.08 + 1) % 1
-            value = 0.55 + 0.4 * Math.sin(time * 2.0 + p.phase + p.height * 5)
-          } else if (kind === 'sparkle') {
-            x = Math.cos(p.phase + time * 0.16 * p.speed) * p.radius * 0.24
-            z = Math.sin(p.phase + time * 0.16 * p.speed) * p.radius * 0.21
-            y = -0.5 + ((p.height + time * 0.035 * p.speed) % 1) * 0.98
-            hue = (baseHue + (p.size > 0.5 ? 0.06 : -0.03) + 1) % 1
-            value = Math.pow(Math.max(0, Math.sin(time * (1.5 + p.speed * 2.2) + p.phase)), 2)
-          } else {
-            const angle = p.phase + time * 0.42 * p.speed
-            const radius = 0.11 + p.radius * 0.18 * (0.7 + 0.3 * Math.sin(time * 1.3 + p.phase))
-            x = Math.cos(angle) * radius
-            z = Math.sin(angle) * radius
-            y = -0.42 + (p.height - 0.5) * 0.68 + Math.sin(time * 1.1 + p.phase) * 0.07
-            hue = (baseHue + 0.05 * Math.sin(time * 0.6 + p.height * 2) + 1) % 1
-            value = 0.42 + 0.42 * Math.sin(time * 2.2 + p.phase)
-          }
-
-          x = Math.max(-0.34, Math.min(0.34, x))
-          z = Math.max(-0.34, Math.min(0.34, z))
-          y = Math.max(-0.54, Math.min(0.48, y))
-          pointPositions[i * 3] = x
-          pointPositions[i * 3 + 1] = y
-          pointPositions[i * 3 + 2] = z
-
-          scratchColor.setHSL(hue, 0.9, 0.62 + 0.18 * Math.sin(time * 2 + p.phase))
-          const brightnessFactor = Math.max(0.12, value) * (0.35 + 0.65 * smoothLevel)
-          pointColors[i * 3] = scratchColor.r * brightnessFactor
-          pointColors[i * 3 + 1] = scratchColor.g * brightnessFactor
-          pointColors[i * 3 + 2] = scratchColor.b * brightnessFactor
-        }
-        pointsGeometry.attributes.position.needsUpdate = true
-        pointsGeometry.attributes.color.needsUpdate = true
+      if (!uploadedZones && !isOn) {
+        for (let i = 0; i < zoneBytes.length; i++) zoneBytes[i] = 0
+        zoneTexture.needsUpdate = true
       }
 
-      // Gentle camera drift, plus drag-to-turn.
-      if (!dragging) targetTheta = Math.sin(time * 0.22) * 0.11
+      // Slow camera drift plus drag-to-turn.
+      if (!dragging) targetTheta = Math.sin(time * 0.22) * 0.10
       theta += (targetTheta - theta) * (1 - Math.exp(-dt * 4))
-      camera.position.set(Math.sin(theta) * 4.15, 0.18 + Math.sin(time * 0.35) * 0.03, Math.cos(theta) * 4.15)
-      camera.lookAt(0, -0.02, 0)
-      if (flamePlane.visible) flamePlane.quaternion.copy(camera.quaternion)
+      camera.position.set(Math.sin(theta) * 5.0, 0.16 + Math.sin(time * 0.35) * 0.03, Math.cos(theta) * 5.0)
+      camera.lookAt(0, 0.02, 0)
 
       renderer.render(scene, camera)
     }
@@ -627,15 +847,10 @@ export default function LightPreview3D(props: Props) {
     function disposeMaterial(material: THREE.Material) {
       const extra = material as THREE.Material & {
         map?: THREE.Texture | null
-        uniforms?: Record<string, { value: unknown }>
+        emissiveMap?: THREE.Texture | null
       }
       extra.map?.dispose()
-      if (extra.uniforms) {
-        Object.values(extra.uniforms).forEach(uniform => {
-          const value = uniform.value as { isTexture?: boolean; dispose?: () => void } | undefined
-          if (value?.isTexture) value.dispose?.()
-        })
-      }
+      extra.emissiveMap?.dispose()
       material.dispose()
     }
 
@@ -655,8 +870,9 @@ export default function LightPreview3D(props: Props) {
         if (Array.isArray(renderable.material)) renderable.material.forEach(disposeMaterial)
         else if (renderable.material) disposeMaterial(renderable.material)
       })
-      wallTexture.dispose()
+      backdropTexture.dispose()
       glowTexture.dispose()
+      zoneTexture.dispose()
       renderer.dispose()
       renderer.forceContextLoss()
       if (canvas.parentElement === host) host.removeChild(canvas)
@@ -665,21 +881,24 @@ export default function LightPreview3D(props: Props) {
 
   if (failed) {
     return (
-      <div className="relative flex h-52 w-full items-center justify-center border-b border-border bg-[#05080e] px-4 text-center text-xs text-muted-foreground sm:h-60">
+      <div className="relative flex h-64 w-full items-center justify-center border-b border-border bg-[#05080d] px-4 text-center text-xs text-muted-foreground sm:h-80">
         3D preview is not supported in this browser.
       </div>
     )
   }
 
   return (
-    <div className="relative h-52 w-full overflow-hidden border-b border-border bg-[#05080e] select-none sm:h-60">
+    <div className="relative h-64 w-full overflow-hidden border-b border-border bg-[#05080d] select-none sm:h-80">
       <div ref={hostRef} className="absolute inset-0 cursor-grab active:cursor-grabbing" />
       <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-1.5 rounded-full border border-white/10 bg-black/40 px-2.5 py-1 text-[10px] font-medium uppercase tracking-widest text-white/65 backdrop-blur-sm">
         <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-        3D preview
+        Light Stick · 3D preview
       </div>
       <div className="pointer-events-none absolute right-3 top-3 rounded-full border border-white/10 bg-black/45 px-2.5 py-1 text-[11px] font-medium text-white/85 backdrop-blur-sm">
         {stateLabel(props)}
+      </div>
+      <div className="pointer-events-none absolute bottom-2.5 left-3 text-[10px] text-white/35">
+        Linkind T19 · 50 zones
       </div>
       <div className="pointer-events-none absolute bottom-2.5 right-3 text-[10px] text-white/35">
         Drag to turn
