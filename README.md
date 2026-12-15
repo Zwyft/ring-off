@@ -164,7 +164,7 @@ Get a certificate for the host name, save it at `certs/cert.pem` and `certs/key.
 ```yaml
 services:
   caddy:
-    command: ["run", "--config", "/etc/caddy/Caddyfile.cert", "--adapter", "caddyfile"]
+    command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile.cert", "--adapter", "caddyfile"]
     volumes:
       - ./certs/cert.pem:/certs/cert.pem:ro
       - ./certs/key.pem:/certs/key.pem:ro

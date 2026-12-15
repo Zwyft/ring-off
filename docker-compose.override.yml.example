@@ -41,7 +41,7 @@ services:
   # Save the certificate and key in certs/, then run:
   #   docker compose --profile https up -d
   # caddy:
-  #   command: ["run", "--config", "/etc/caddy/Caddyfile.cert", "--adapter", "caddyfile"]
+  #   command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile.cert", "--adapter", "caddyfile"]
   #   volumes:
   #     - ./certs/cert.pem:/certs/cert.pem:ro
   #     - ./certs/key.pem:/certs/key.pem:ro

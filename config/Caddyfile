@@ -9,6 +9,6 @@
 # For a certificate from Tailscale or another CA, use Caddyfile.cert instead.
 
 https://{$RING_OFF_HTTPS_HOST:localhost}:8443 {
-    tls internal
-    reverse_proxy webapp:8080
+	tls internal
+	reverse_proxy webapp:8080
 }
