@@ -91,7 +91,7 @@ function fireflyFrame(elapsedMs: number) {
 }
 
 type ByteRgb = [number, number, number]
-type ScriptEffectKind = 'firefly' | 'heart' | 'smile' | 'campfire' | 'coals' | 'rainbow-spin' | 'icefire' | 'lava' | 'lightning' | 'autumn' | 'halo' | 'twinkle' | 'aurora' | 'sunset' | 'warm' | 'golden' | 'gentle' | 'meteor' | 'spark' | 'seawave' | 'oxygen' | 'color-preset' | 'fading' | 'breath' | 'meteor-shower' | 'ivory' | 'slant' | 'glowfall'
+type ScriptEffectKind = 'firefly' | 'heart' | 'smile' | 'campfire' | 'coals' | 'rainbow-spin' | 'icefire' | 'lava' | 'lightning' | 'autumn' | 'halo' | 'twinkle' | 'aurora' | 'sunset' | 'warm' | 'golden' | 'gentle' | 'meteor' | 'spark' | 'seawave' | 'oxygen' | 'color-preset' | 'fading' | 'breath' | 'meteor-shower' | 'ivory' | 'slant' | 'glowfall' | 'static' | 'hover' | 'afterglow' | 'swirl' | 'party' | 'drop' | 'serenity' | 'smooth' | 'radiance' | 'flare' | 'x-shape' | 'cross' | 'heartbeat' | 'spaceship' | 'stacker' | 'jump' | 'ripple' | 'vibe' | 'honey' | 'shimmer' | 'brilliance' | 'ember-glow'
 
 const COALS_FRAME_MS = 24
 const FADING_FRAME_MS = 50
@@ -116,6 +116,27 @@ const RAINBOW_SPIN_FRAME_MS = 24
 const RAINBOW_SPIN_SPEED = 255
 const LAVA_FRAME_MS = 40
 const LAVA_INDEX_MAP = [2, 1, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 11, 10, 9, 8, 7, 6, 5, 4, 2]
+const HOVER_FRAME_MS = 16
+const AFTERGLOW_FRAME_MS = 80
+const SWIRL_FRAME_MS = 80
+const PARTY_FRAME_MS = 33
+const DROP_FRAME_MS = 50
+const SERENITY_FRAME_MS = 16
+const SMOOTH_FRAME_MS = 16
+const RADIANCE_FRAME_MS = 50
+const FLARE_FRAME_MS = 12
+const XSHAPE_FRAME_MS = 50
+const CROSS_FRAME_MS = 60
+const HEARTBEAT_FRAME_MS = 40
+const SPACESHIP_FRAME_MS = 80
+const STACKER_FRAME_MS = 24
+const JUMP_FRAME_MS = 80
+const RIPPLE_FRAME_MS = 33
+const VIBE_FRAME_MS = 33
+const HONEY_FRAME_MS = 50
+const SHIMMER_FRAME_MS = 50
+const BRILLIANCE_FRAME_MS = 50
+const EMBER_GLOW_FRAME_MS = 50
 
 const CAMPFIRE_PALETTE: [number, ByteRgb][] = [
   [0, [0, 0, 0]],
@@ -256,6 +277,98 @@ const SLANT_COLORS: ByteRgb[] = [
 
 const GENTLE_INDEX_MAP = [2, 1, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 11, 10, 9, 8, 7, 6, 5, 4, 3]
 
+const AFTERGLOW_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 50, 0]],
+  [42, [255, 80, 0]],
+  [85, [255, 110, 0]],
+  [128, [255, 130, 0]],
+  [170, [255, 150, 0]],
+  [212, [255, 160, 0]],
+  [255, [255, 170, 0]],
+]
+
+const SWIRL_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 210, 0]],
+  [60, [255, 150, 0]],
+  [140, [255, 80, 0]],
+  [210, [255, 50, 0]],
+  [255, [255, 210, 0]],
+]
+
+const PARTY_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 0, 0]],
+  [128, [0, 255, 0]],
+  [255, [0, 0, 255]],
+]
+
+const RADIANCE_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 0, 0]],
+  [128, [255, 255, 0]],
+  [255, [255, 255, 255]],
+]
+
+const RIPPLE_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 0, 0]],
+  [128, [0, 255, 0]],
+  [255, [0, 0, 255]],
+]
+
+const VIBE_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 0, 0]],
+  [128, [0, 0, 255]],
+  [255, [128, 0, 128]],
+]
+
+const HONEY_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 147, 41]],
+  [128, [255, 87, 34]],
+  [255, [255, 215, 0]],
+]
+
+const SHIMMER_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 111, 0]],
+  [21, [255, 128, 0]],
+  [42, [255, 128, 0]],
+  [63, [255, 128, 0]],
+  [85, [255, 128, 0]],
+  [106, [255, 128, 0]],
+  [127, [255, 153, 0]],
+  [148, [255, 153, 0]],
+  [170, [255, 153, 0]],
+  [191, [255, 183, 0]],
+  [212, [255, 183, 0]],
+  [233, [255, 183, 0]],
+  [255, [255, 191, 0]],
+]
+
+const BRILLIANCE_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 0, 0]],
+  [85, [0, 0, 255]],
+  [170, [255, 255, 0]],
+  [255, [255, 165, 0]],
+]
+
+const EMBER_GLOW_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 80, 20]],
+  [128, [255, 40, 0]],
+  [255, [255, 0, 0]],
+]
+
+const JUMP_COLORS: ByteRgb[] = [
+  [255, 192, 203],
+  [255, 105, 180],
+  [255, 0, 0],
+  [220, 20, 60],
+  [128, 0, 128],
+  [75, 0, 130],
+  [0, 0, 255],
+  [65, 105, 225],
+  [173, 216, 230],
+  [255, 255, 255],
+  [240, 248, 255],
+  [255, 228, 225],
+]
+
 function scriptEffectKindFor(name: string): ScriptEffectKind | null {
   switch (name.trim().toLowerCase()) {
     case 'firefly': return 'firefly'
@@ -300,6 +413,28 @@ function scriptEffectKindFor(name: string): ScriptEffectKind | null {
     case 'hearth':
     case 'alabaster':
     case 'moonlight': return 'color-preset'
+    case 'static': return 'static'
+    case 'hover': return 'hover'
+    case 'afterglow': return 'afterglow'
+    case 'swirl': return 'swirl'
+    case 'party': return 'party'
+    case 'drop': return 'drop'
+    case 'serenity': return 'serenity'
+    case 'smooth': return 'smooth'
+    case 'radiance': return 'radiance'
+    case 'flare': return 'flare'
+    case 'x-shape': return 'x-shape'
+    case 'cross': return 'cross'
+    case 'heartbeat': return 'heartbeat'
+    case 'spaceship': return 'spaceship'
+    case 'stacker': return 'stacker'
+    case 'jump': return 'jump'
+    case 'ripple': return 'ripple'
+    case 'vibe': return 'vibe'
+    case 'honey': return 'honey'
+    case 'shimmer': return 'shimmer'
+    case 'brilliance': return 'brilliance'
+    case 'ember glow': return 'ember-glow'
     default: return null
   }
 }
@@ -1001,6 +1136,622 @@ export function glowfallFrame(elapsedMs: number): RGB[] {
     }
   }
   return colors
+}
+
+function byteRgb(r: number, g: number, b: number): RGB {
+  return [clamp(r / 255), clamp(g / 255), clamp(b / 255)]
+}
+
+function paletteRgb(stops: [number, ByteRgb][], value: number): RGB {
+  const [r, g, b] = paletteColorBytes(stops, value)
+  return [r / 255, g / 255, b / 255]
+}
+
+function triangle01(phase: number): number {
+  const p = mod(phase, 1)
+  return p < 0.5 ? p * 2 : 2 - p * 2
+}
+
+export function staticFrame(): RGB[] {
+  // Direct port of the AiDot Static LScript: one constant orange colour.
+  return Array.from({ length: ZONE_COUNT }, () => byteRgb(255, 137, 18) as RGB)
+}
+
+export function hoverFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Hover LScript (16 ms frames, 3500 ms cycle).
+  const frameMs = Math.floor(elapsedMs / HOVER_FRAME_MS) * HOVER_FRAME_MS
+  const base = Math.floor((mod(frameMs, 3500) / 3500) * 255)
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    let row: number
+    let col: number
+    if (index >= SIDE_ZONE_COUNT) {
+      row = GRID_ROWS
+      col = index - SIDE_ZONE_COUNT
+    } else {
+      col = Math.floor(index / GRID_ROWS)
+      row = GRID_ROWS - 1 - (index % GRID_ROWS)
+    }
+    const z = mod(base + row * 52 + col * 17 + sin8((base + col * 21) % 256), 256)
+    const heat = quadratic8(z)
+    const t = heat / 255
+    const v = 0.22 + 0.78 * t
+    colors[index] = byteRgb(
+      Math.floor((255 + (255 - 255) * t) * v),
+      Math.floor((56 + (147 - 56) * t) * v),
+      Math.floor((0 + (41 - 0) * t) * v),
+    )
+  }
+  return colors
+}
+
+export function afterglowFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Afterglow LScript (80 ms frames, glowSpeed 1).
+  const frameIndex = Math.floor(elapsedMs / AFTERGLOW_FRAME_MS)
+  const timeVal = frameIndex
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const wave = wave01((index + timeVal) * 0.006)
+    colors[index] = paletteRgb(AFTERGLOW_PALETTE, Math.floor(wave * 255))
+  }
+  return colors
+}
+
+export function swirlFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Swirl LScript (80 ms frames, speed 5).
+  const frameIndex = Math.floor(elapsedMs / SWIRL_FRAME_MS)
+  const t = (frameIndex * 5) % 256
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const offset = Math.floor(mod((index * 256) / ZONE_COUNT + t, 256))
+    colors[index] = paletteRgb(SWIRL_PALETTE, offset)
+  }
+  return colors
+}
+
+export function partyFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Party LScript (33 ms frames, intensity 128).
+  const frameMs = Math.floor(elapsedMs / PARTY_FRAME_MS) * PARTY_FRAME_MS
+  const t = frameMs / 1000
+  // The script picks two random phase offsets at start. Fixed values keep the
+  // same wave pattern for every preview session.
+  const phaseOffset1 = 0.37
+  const phaseOffset2 = 0.61
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const wave1 = Math.sin(index * 0.3 + t * 2 + phaseOffset1 * Math.PI * 2)
+    const wave2 = Math.cos(index * 0.2 + t * 1.5 + phaseOffset2 * Math.PI * 2)
+    const mix = (wave1 + wave2) * 0.5 + 0.5
+    const z = clamp(Math.floor(mix * 255), 0, 255)
+    colors[index] = paletteRgb(PARTY_PALETTE, z)
+  }
+  return colors
+}
+
+export function dropFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Drop LScript (50 ms frames).
+  const frameIndex = Math.floor(elapsedMs / DROP_FRAME_MS)
+  const chasePos = (frameIndex + 1) % ZONE_COUNT
+  const hue = (((frameIndex * 8) % 256) + 256) % 256 / 255
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    if (index === chasePos) {
+      colors[index] = hsvToRgb(hue, 1, 1)
+    } else if ((index + 1) % ZONE_COUNT === chasePos) {
+      colors[index] = byteRgb(50, 50, 50)
+    } else {
+      colors[index] = [0, 0, 0]
+    }
+  }
+  return colors
+}
+
+export function serenityFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Serenity LScript (16 ms frames, 5000 ms cycle).
+  const frameMs = Math.floor(elapsedMs / SERENITY_FRAME_MS) * SERENITY_FRAME_MS
+  const t = mod(frameMs, 5000) / 5000
+  const height = Math.floor(ZONE_COUNT / GRID_COLS)
+  const phase = t * 12
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const row = height - 1 - (index % height)
+    const cycleT = mod((row + phase) / 12, 1)
+    const s = 0.5 - 0.5 * Math.cos(cycleT * 2 * Math.PI)
+    colors[index] = byteRgb(
+      Math.floor(255 + (255 - 255) * s),
+      Math.floor(185 + (85 - 185) * s),
+      Math.floor(130 + (0 - 130) * s),
+    )
+  }
+  return colors
+}
+
+export function smoothFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Smooth LScript (16 ms frames).
+  const frameIndex = Math.floor(elapsedMs / SMOOTH_FRAME_MS)
+  const height = Math.floor(ZONE_COUNT / GRID_COLS)
+  // offset adds (0.05 + 0.03 * sin(k / 100)) each frame, starting at frame 0.
+  const a = 0.01
+  const sumSin = (Math.sin((frameIndex * a) / 2) * Math.sin(((frameIndex + 1) * a) / 2)) / Math.sin(a / 2)
+  const offset = mod(0.05 * (frameIndex + 1) + 0.03 * sumSin, 12)
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const row = height - 1 - (index % height)
+    const hue = mod((row + offset) / 12, 1)
+    colors[index] = hsvToRgb(hue, 1, 1)
+  }
+  return colors
+}
+
+export function radianceFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Radiance LScript (50 ms frames, lavaSize 40).
+  const frameMs = Math.floor(elapsedMs / RADIANCE_FRAME_MS) * RADIANCE_FRAME_MS
+  const t = frameMs / 1000
+  const scale = 40 / 20
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const x = Math.floor(index / GRID_ROWS)
+    const y = index % GRID_ROWS
+    const wave = Math.sin((x + t * 5) * 0.2 * scale + Math.cos((y + t * 2) * 0.1 * scale))
+    const z = clamp(Math.floor((wave * 0.5 + 0.5) * 255), 0, 255)
+    colors[index] = paletteRgb(RADIANCE_PALETTE, z)
+  }
+  return colors
+}
+
+const FLARE_PAIRS: { inner: ByteRgb; outer: ByteRgb }[] = [
+  { inner: [255, 0, 0], outer: [255, 80, 0] },
+  { inner: [255, 0, 200], outer: [255, 32, 0] },
+  { inner: [0, 0, 255], outer: [192, 0, 255] },
+]
+
+export function flareFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Flare LScript (12 ms frames).
+  const f = Math.floor(elapsedMs / FLARE_FRAME_MS)
+  const t = (f % 64) / 64
+  const step = Math.floor(f / 64)
+  const current = step % 3
+  const next = (step + 1) % 3
+  const blendWeight = Math.pow(smooth01(t), 1.2)
+  let brightness: number
+  if (t < 0.25) brightness = 0.4 + 0.6 * smooth01(t / 0.25)
+  else if (t < 0.75) brightness = 1
+  else brightness = 0.4 + 0.6 * smooth01((1 - t) / 0.25)
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const isOdd = index % 2 === 1
+    const from = isOdd ? FLARE_PAIRS[current].inner : FLARE_PAIRS[current].outer
+    const to = isOdd ? FLARE_PAIRS[next].inner : FLARE_PAIRS[next].outer
+    const blend = (a: number, b: number) => a * (1 - blendWeight) + b * blendWeight
+    colors[index] = byteRgb(
+      Math.floor(blend(from[0], to[0]) * brightness + 0.5),
+      Math.floor(blend(from[1], to[1]) * brightness + 0.5),
+      Math.floor(blend(from[2], to[2]) * brightness + 0.5),
+    )
+  }
+  return colors
+}
+
+const XSHAPE_PATTERN_X = [1, 5, 2, 4, 3, 2, 4, 1, 5]
+const XSHAPE_PATTERN_Y = [0, 0, 1, 1, 2, 3, 3, 4, 4]
+
+export function xShapeFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot X-shape LScript (50 ms frames).
+  const frameIndex = Math.floor(elapsedMs / XSHAPE_FRAME_MS)
+  const shift = Math.floor(frameIndex / 5) % GRID_COLS
+  const red = byteRgb(255, 0, 0)
+  const trail1 = byteRgb(255, 80, 0)
+  const trail2 = byteRgb(255, 160, 0)
+  const yellow = byteRgb(255, 255, 0)
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    if (index >= SIDE_ZONE_COUNT) {
+      colors[index] = yellow
+      continue
+    }
+    const x = Math.floor(index / GRID_ROWS)
+    const y = index % GRID_ROWS
+    let color: RGB = yellow
+    for (let i = 0; i < XSHAPE_PATTERN_X.length; i++) {
+      if (y === XSHAPE_PATTERN_Y[i] && x === mod(XSHAPE_PATTERN_X[i] + shift, GRID_COLS)) {
+        color = red
+        break
+      }
+    }
+    if (color === yellow) {
+      for (let i = 0; i < XSHAPE_PATTERN_X.length; i++) {
+        if (y === XSHAPE_PATTERN_Y[i] && x === mod(XSHAPE_PATTERN_X[i] + shift - 1, GRID_COLS)) {
+          color = trail1
+          break
+        }
+      }
+    }
+    if (color === yellow) {
+      for (let i = 0; i < XSHAPE_PATTERN_X.length; i++) {
+        if (y === XSHAPE_PATTERN_Y[i] && x === mod(XSHAPE_PATTERN_X[i] + shift - 2, GRID_COLS)) {
+          color = trail2
+          break
+        }
+      }
+    }
+    colors[index] = color
+  }
+  return colors
+}
+
+const CROSS_X = [3, 3, 2, 3, 4, 3, 3, 3]
+const CROSS_Y = [0, 1, 2, 2, 2, 3, 4, 5]
+const HEARTBEAT_X = [2, 3, 4, 1, 2, 3, 4, 5, 2, 3, 4, 3]
+const HEARTBEAT_Y = [1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 4]
+
+export function crossFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Cross LScript (60 ms frames, 5200 ms cycle).
+  const frameMs = Math.floor(elapsedMs / CROSS_FRAME_MS) * CROSS_FRAME_MS
+  const phase = (mod(frameMs, 5200) / 5200) * 8
+  const cyan = byteRgb(0, 220, 230)
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    if (index >= SIDE_ZONE_COUNT) {
+      colors[index] = cyan
+      continue
+    }
+    const x = Math.floor(index / GRID_ROWS)
+    const y = index % GRID_ROWS
+    const lx = mod(x - phase + 8, 8)
+    let best = 99
+    for (let i = 0; i < CROSS_X.length; i++) {
+      let dx = Math.abs(lx - CROSS_X[i])
+      if (dx > 4) dx = 8 - dx
+      const dy = Math.abs(y - CROSS_Y[i])
+      best = Math.min(best, dx + dy * 0.7)
+    }
+    const strength = clamp(1.2 - best, 0, 1)
+    colors[index] = byteRgb(
+      Math.floor(255 * strength),
+      Math.floor(220 * (1 - strength * 0.85)),
+      Math.floor(230 * (1 - strength)),
+    )
+  }
+  return colors
+}
+
+export function heartbeatFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Heartbeat LScript (40 ms frames, 2600 ms cycle).
+  const frameMs = Math.floor(elapsedMs / HEARTBEAT_FRAME_MS) * HEARTBEAT_FRAME_MS
+  const phase = (mod(frameMs, 2600) / 2600) * 8
+  const yellow = byteRgb(255, 255, 0)
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    if (index >= SIDE_ZONE_COUNT) {
+      colors[index] = yellow
+      continue
+    }
+    const x = Math.floor(index / GRID_ROWS)
+    const y = index % GRID_ROWS
+    const lx = mod(x - phase + 8, 8)
+    let best = 99
+    for (let i = 0; i < HEARTBEAT_X.length; i++) {
+      let dx = Math.abs(lx - HEARTBEAT_X[i])
+      if (dx > 4) dx = 8 - dx
+      const dy = Math.abs(y - HEARTBEAT_Y[i])
+      best = Math.min(best, dx + dy * 0.55)
+    }
+    const strength = clamp(1 - best, 0, 1)
+    colors[index] = byteRgb(255, Math.floor(255 * (1 - strength)), 0)
+  }
+  return colors
+}
+
+export function spaceshipFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Spaceship LScript (80 ms frames).
+  const frameIndex = Math.floor(elapsedMs / SPACESHIP_FRAME_MS)
+  const shift = Math.floor(frameIndex / 3) % GRID_COLS
+  const flicker = frameIndex % 4
+  const blue = byteRgb(20, 155, 235)
+  const orange = byteRgb(255, 115, 0)
+  const flame = byteRgb(255, 210, 0)
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    if (index >= SIDE_ZONE_COUNT) {
+      colors[index] = blue
+      continue
+    }
+    const x = Math.floor(index / GRID_ROWS)
+    const y = index % GRID_ROWS
+    const lx = mod(x - shift + 8, 8)
+    if (y === 2 && lx === 3) colors[index] = orange
+    else if (y === 3 && lx >= 1 && lx <= 5) colors[index] = orange
+    else if (y === 4 && lx === 3) colors[index] = orange
+    else if (flicker < 2 && y === 3 && lx === 0) colors[index] = flame
+    else colors[index] = blue
+  }
+  return colors
+}
+
+export function jumpFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Jump LScript (80 ms frames, speed 128).
+  const frameIndex = Math.floor(elapsedMs / JUMP_FRAME_MS)
+  const offset = (frameIndex + 1) % 40
+  const gradientHeight = 40
+  const count = JUMP_COLORS.length
+  const segmentSize = gradientHeight / (count - 1)
+  const height = GRID_ROWS
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const y = index % height
+    const normalizedPos = mod(y + offset, gradientHeight)
+    let segmentIndex = Math.floor(normalizedPos / segmentSize)
+    let nextIndex: number
+    if (segmentIndex >= count - 1) {
+      segmentIndex = count - 1
+      nextIndex = 0
+    } else {
+      nextIndex = segmentIndex + 1
+      if (nextIndex > count) nextIndex = count - 1
+    }
+    const localPos = (normalizedPos % segmentSize) / segmentSize
+    const a = JUMP_COLORS[segmentIndex]
+    const b = JUMP_COLORS[nextIndex]
+    colors[index] = byteRgb(
+      Math.floor(lerp(a[0], b[0], localPos)),
+      Math.floor(lerp(a[1], b[1], localPos)),
+      Math.floor(lerp(a[2], b[2], localPos)),
+    )
+  }
+  return colors
+}
+
+function rippleCenter(t: number, size: number, border: number): number {
+  return Math.floor((Math.sin(t) * 0.5 + 0.5) * (size - 2 * border) + border)
+}
+
+function rippleCenters(t: number): { cx: number; cy: number } {
+  const w = GRID_COLS
+  const h = GRID_ROWS
+  const border = 2
+  const i = rippleCenter(t * 1.9, w, border)
+  const j = rippleCenter(t * 2.2, w, border)
+  const k = rippleCenter(t * 1.7, w, border)
+  const m = rippleCenter(t * 1.8, h, border)
+  const n = rippleCenter(t * 1.5, h, border)
+  const p = rippleCenter(t * 2.0, h, border)
+  return { cx: (i + j + k) / 3, cy: (m + n + p) / 3 }
+}
+
+export function rippleFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Ripple LScript (33 ms frames).
+  const frameIndex = Math.floor(elapsedMs / RIPPLE_FRAME_MS)
+  const frameMs = frameIndex * RIPPLE_FRAME_MS
+  const t = frameMs / 1000
+  const colorPhase = (frameIndex * 3) % 255
+  const { cx, cy } = rippleCenters(t)
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const x = Math.floor(index / GRID_ROWS)
+    const y = index % GRID_ROWS
+    const dist = Math.sqrt((x - cx) ** 2 + (y - cy) ** 2)
+    const brightness = Math.max(0, 1 - dist / (GRID_COLS / 2))
+    const [pr, pg, pb] = paletteColorBytes(RIPPLE_PALETTE, (colorPhase + Math.floor(brightness * 255)) % 255)
+    colors[index] = byteRgb(
+      Math.floor(pr * brightness),
+      Math.floor(pg * brightness),
+      Math.floor(pb * brightness),
+    )
+  }
+  return colors
+}
+
+export function vibeFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Vibe LScript (33 ms frames).
+  const frameIndex = Math.floor(elapsedMs / VIBE_FRAME_MS)
+  const frameMs = frameIndex * VIBE_FRAME_MS
+  const t = frameMs / 1000
+  const flash = 0.7 + 0.3 * Math.sin(t * 10)
+  const colorPhase = (frameIndex * 6) % 255
+  const { cx, cy } = rippleCenters(t)
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const x = Math.floor(index / GRID_ROWS)
+    const y = index % GRID_ROWS
+    const dist = Math.sqrt((x - cx) ** 2 + (y - cy) ** 2)
+    const brightness = Math.max(0, 1 - dist / (GRID_COLS / 2)) * flash
+    const [pr, pg, pb] = paletteColorBytes(VIBE_PALETTE, (colorPhase + Math.floor(brightness * 255)) % 255)
+    colors[index] = byteRgb(
+      Math.floor(pr * brightness),
+      Math.floor(pg * brightness),
+      Math.floor(pb * brightness),
+    )
+  }
+  return colors
+}
+
+export function honeyFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Honey LScript (50 ms frames, defaults).
+  const frameMs = Math.floor(elapsedMs / HONEY_FRAME_MS) * HONEY_FRAME_MS
+  const t = frameMs
+  const flicker = 30 / 100
+  const maxBrightness = 80 / 100
+  const baseSpeed = 200 * 10
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const zone = index / ZONE_COUNT
+    const zoneSpeed = baseSpeed * (zone < 0.4 ? 3.0 : 1.8)
+    const phase = mod(t + index * 11 * flicker, zoneSpeed) / zoneSpeed
+    const brightness = (0.5 + 0.5 * triangle01(phase)) * maxBrightness
+    const z = Math.floor((index * 255) / ZONE_COUNT)
+    const [r, g, b] = paletteColorBytes(HONEY_PALETTE, z)
+    colors[index] = byteRgb(
+      Math.floor(r * brightness),
+      Math.floor(g * brightness),
+      Math.floor(b * brightness),
+    )
+  }
+  return colors
+}
+
+export function shimmerFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Shimmer LScript (50 ms frames).
+  const frameMs = Math.floor(elapsedMs / SHIMMER_FRAME_MS) * SHIMMER_FRAME_MS
+  const t = frameMs * 0.01
+  const w = GRID_COLS
+  const h = GRID_ROWS
+  const x1 = Math.floor(((Math.sin(t * 0.23) + 1) * 0.5) * (w - 1))
+  const y1 = Math.floor(((Math.sin(t * 0.28) + 1) * 0.5) * (h - 1))
+  const x2 = Math.floor((sin8((t * 1.1) % 256) / 255) * (w - 1))
+  const y2 = Math.floor((sin8((t * 1.3) % 256) / 255) * (h - 1))
+  const x3 = Math.floor((sin8((t * 1.7) % 256) / 255) * (w - 1))
+  const y3 = Math.floor((sin8((t * 1.9) % 256) / 255) * (h - 1))
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const x = Math.floor(index / GRID_ROWS)
+    const y = index % GRID_ROWS
+    const d1 = Math.hypot(x - x1, y - y1)
+    const d2 = Math.hypot(x - x2, y - y2)
+    const d3 = Math.hypot(x - x3, y - y3)
+    let sum = 0
+    if (d1 > 0) sum += 2 / d1
+    if (d2 > 0) sum += 1 / d2
+    if (d3 > 0) sum += 1 / d3
+    let mapped = 0
+    if (sum > 0.1) mapped = Math.min(255, Math.floor((sum * 255) / 3))
+    colors[index] = paletteRgb(SHIMMER_PALETTE, mapped)
+  }
+  return colors
+}
+
+export class StackerSim {
+  private readonly count = ZONE_COUNT
+  private readonly center = Math.floor(ZONE_COUNT / 2)
+  private pos = 0
+  private counter = 0
+  private frameTime = 0
+  private lastPts = 0
+  private readonly msPerFrame = 600 - 57 * 9
+
+  tick(ptsMs: number): RGB[] {
+    // Direct port of the AiDot Stacker LScript (24 ms frames, speed 9,
+    // colorMode 1, stacked yellow, traveling red).
+    if (ptsMs < this.lastPts) this.lastPts = ptsMs
+    this.frameTime += ptsMs - this.lastPts
+    this.lastPts = ptsMs
+    if (this.frameTime >= this.msPerFrame) {
+      this.pos += 1
+      if (this.pos > this.center - this.counter) {
+        this.counter += 2
+        if (this.counter >= this.center) this.counter = 0
+        this.pos = 0
+      }
+      this.frameTime = 0
+    }
+    const yellow: RGB = [1, 1, 0]
+    const red: RGB = [1, 0, 0]
+    const black: RGB = [0, 0, 0]
+    const colors: RGB[] = new Array(ZONE_COUNT)
+    for (let index = 0; index < ZONE_COUNT; index++) {
+      let folded = index % this.count
+      folded = this.center - Math.abs(folded - this.center)
+      if (folded > this.center - this.counter) colors[index] = yellow
+      else if (Math.abs(folded - this.pos) < 1) colors[index] = red
+      else colors[index] = black
+    }
+    return colors
+  }
+}
+
+export class BrillianceSim {
+  private readonly state = Array.from({ length: ZONE_COUNT }, () => ({ fadeUp: false, r: 0, g: 0, b: 0 }))
+  private readonly fadeUpAmount = 40
+  private readonly fadeDownAmount = 24
+
+  tick(): RGB[] {
+    // Direct port of the AiDot Brilliance LScript (50 ms frames, defaults).
+    for (const pixel of this.state) {
+      if (pixel.fadeUp) {
+        pixel.r = Math.min(255, pixel.r + this.fadeUpAmount)
+        pixel.g = Math.min(255, pixel.g + this.fadeUpAmount)
+        pixel.b = Math.min(255, pixel.b + this.fadeUpAmount)
+        if (pixel.r === 255 || pixel.g === 255 || pixel.b === 255) pixel.fadeUp = false
+      } else {
+        pixel.r = Math.max(0, pixel.r - this.fadeDownAmount)
+        pixel.g = Math.max(0, pixel.g - this.fadeDownAmount)
+        pixel.b = Math.max(0, pixel.b - this.fadeDownAmount)
+      }
+    }
+    const spawnCount = Math.max(1, Math.floor(ZONE_COUNT / 50))
+    for (let j = 0; j < spawnCount; j++) {
+      if (randInt(0, 255) <= 128) {
+        for (let tries = 0; tries < 5; tries++) {
+          const i = randInt(0, ZONE_COUNT - 1)
+          const pixel = this.state[i]
+          if (pixel.r === 0 && pixel.g === 0 && pixel.b === 0) {
+            const [r, g, b] = paletteColorBytes(BRILLIANCE_PALETTE, randInt(0, 255))
+            pixel.r = Math.floor(r / 4)
+            pixel.g = Math.floor(g / 4)
+            pixel.b = Math.floor(b / 4)
+            pixel.fadeUp = true
+            break
+          }
+        }
+      }
+    }
+    return this.state.map(pixel => [pixel.r / 255, pixel.g / 255, pixel.b / 255] as RGB)
+  }
+}
+
+export class EmberGlowSim {
+  private readonly fade = new Array(ZONE_COUNT).fill(128)
+  private readonly target = new Array(ZONE_COUNT).fill(132)
+  private readonly step = new Array(ZONE_COUNT).fill(1)
+  private initialized = false
+
+  tick(): RGB[] {
+    // Direct port of the AiDot Ember Glow LScript (50 ms frames, intensity 224).
+    if (!this.initialized) {
+      for (let i = 0; i < ZONE_COUNT; i++) {
+        this.fade[i] = 128
+        this.target[i] = 130 + randInt(0, 3)
+        this.step[i] = 1
+      }
+      this.initialized = true
+    }
+    const rndval = 224 >> 1
+    const offset = 255 - 224
+    const speedFactor = 2
+    for (let i = 0; i < ZONE_COUNT; i++) {
+      let s: number = this.fade[i] ?? 128
+      let t: number = this.target[i] ?? s + 2
+      let step: number = this.step[i] ?? 1
+      let newTarget = false
+      if (t > s) {
+        s = Math.min(s + step, t)
+        if (s >= t) newTarget = true
+      } else {
+        s = Math.max(s - step, t)
+        if (s <= t) newTarget = true
+      }
+      if (newTarget) {
+        t = randInt(0, rndval) + randInt(0, rndval)
+        if (t < (rndval >> 1)) t = (rndval >> 1) + randInt(0, rndval)
+        t += offset
+        const diff = Math.abs(t - s)
+        step = Math.max(1, diff >> speedFactor)
+      }
+      this.fade[i] = s
+      this.target[i] = t
+      this.step[i] = step
+    }
+    const colors: RGB[] = new Array(ZONE_COUNT)
+    for (let index = 0; index < ZONE_COUNT; index++) {
+      const blend = this.fade[index] ?? 128
+      const [r, g, b] = paletteColorBytes(EMBER_GLOW_PALETTE, Math.floor((index * 256) / ZONE_COUNT))
+      colors[index] = byteRgb(
+        Math.floor((r * blend) / 255),
+        Math.floor((g * blend) / 255),
+        Math.floor((b * blend) / 255),
+      )
+    }
+    return colors
+  }
 }
 
 export class MeteorShowerSim {
@@ -1991,6 +2742,9 @@ export default function LightPreview3D(props: Props) {
     let gentleSim: GentleSim | null = null
     let meteorSim: MeteorSim | null = null
     let meteorShowerSim: MeteorShowerSim | null = null
+    let stackerSim: StackerSim | null = null
+    let brillianceSim: BrillianceSim | null = null
+    let emberGlowSim: EmberGlowSim | null = null
     let scriptMs = 0
     let scriptAccumulator = 0
     let scriptColors: RGB[] | null = null
@@ -2073,6 +2827,9 @@ export default function LightPreview3D(props: Props) {
         gentleSim = effectScriptKind === 'gentle' ? new GentleSim() : null
         meteorSim = effectScriptKind === 'meteor' ? new MeteorSim() : null
         meteorShowerSim = effectScriptKind === 'meteor-shower' ? new MeteorShowerSim() : null
+        stackerSim = effectScriptKind === 'stacker' ? new StackerSim() : null
+        brillianceSim = effectScriptKind === 'brilliance' ? new BrillianceSim() : null
+        emberGlowSim = effectScriptKind === 'ember-glow' ? new EmberGlowSim() : null
         scriptMs = 0
         scriptAccumulator = 0
         scriptColors = null
@@ -2138,12 +2895,107 @@ export default function LightPreview3D(props: Props) {
         } else if (effectScriptKind === 'glowfall') {
           fireflyFrameCurrent = null
           colors = glowfallFrame(elapsedMs)
+        } else if (effectScriptKind === 'static') {
+          fireflyFrameCurrent = null
+          colors = staticFrame()
+        } else if (effectScriptKind === 'hover') {
+          fireflyFrameCurrent = null
+          colors = hoverFrame(elapsedMs)
+        } else if (effectScriptKind === 'afterglow') {
+          fireflyFrameCurrent = null
+          colors = afterglowFrame(elapsedMs)
+        } else if (effectScriptKind === 'swirl') {
+          fireflyFrameCurrent = null
+          colors = swirlFrame(elapsedMs)
+        } else if (effectScriptKind === 'party') {
+          fireflyFrameCurrent = null
+          colors = partyFrame(elapsedMs)
+        } else if (effectScriptKind === 'drop') {
+          fireflyFrameCurrent = null
+          colors = dropFrame(elapsedMs)
+        } else if (effectScriptKind === 'serenity') {
+          fireflyFrameCurrent = null
+          colors = serenityFrame(elapsedMs)
+        } else if (effectScriptKind === 'smooth') {
+          fireflyFrameCurrent = null
+          colors = smoothFrame(elapsedMs)
+        } else if (effectScriptKind === 'radiance') {
+          fireflyFrameCurrent = null
+          colors = radianceFrame(elapsedMs)
+        } else if (effectScriptKind === 'flare') {
+          fireflyFrameCurrent = null
+          colors = flareFrame(elapsedMs)
+        } else if (effectScriptKind === 'x-shape') {
+          fireflyFrameCurrent = null
+          colors = xShapeFrame(elapsedMs)
+        } else if (effectScriptKind === 'cross') {
+          fireflyFrameCurrent = null
+          colors = crossFrame(elapsedMs)
+        } else if (effectScriptKind === 'heartbeat') {
+          fireflyFrameCurrent = null
+          colors = heartbeatFrame(elapsedMs)
+        } else if (effectScriptKind === 'spaceship') {
+          fireflyFrameCurrent = null
+          colors = spaceshipFrame(elapsedMs)
+        } else if (effectScriptKind === 'jump') {
+          fireflyFrameCurrent = null
+          colors = jumpFrame(elapsedMs)
+        } else if (effectScriptKind === 'ripple') {
+          fireflyFrameCurrent = null
+          colors = rippleFrame(elapsedMs)
+        } else if (effectScriptKind === 'vibe') {
+          fireflyFrameCurrent = null
+          colors = vibeFrame(elapsedMs)
+        } else if (effectScriptKind === 'honey') {
+          fireflyFrameCurrent = null
+          colors = honeyFrame(elapsedMs)
+        } else if (effectScriptKind === 'shimmer') {
+          fireflyFrameCurrent = null
+          colors = shimmerFrame(elapsedMs)
         } else if (effectScriptKind === 'color-preset') {
           fireflyFrameCurrent = null
           colors = colorPresetFrame(effectName)
         } else {
           fireflyFrameCurrent = null
-          if ((effectScriptKind === 'coals' || effectScriptKind === 'twinkle' || effectScriptKind === 'spark') && coalsSim) {
+          if (effectScriptKind === 'stacker' && stackerSim) {
+            if (!scriptColors) {
+              scriptMs = 0
+              scriptColors = stackerSim.tick(0)
+              scriptAccumulator = 0
+            } else {
+              scriptAccumulator += dt * 1000
+              let steps = 0
+              while (scriptAccumulator >= STACKER_FRAME_MS && steps < 4) {
+                scriptAccumulator -= STACKER_FRAME_MS
+                scriptMs += STACKER_FRAME_MS
+                scriptColors = stackerSim.tick(scriptMs)
+                steps++
+              }
+              if (steps === 4) scriptAccumulator = 0
+            }
+          } else if (effectScriptKind === 'brilliance' && brillianceSim) {
+            if (!scriptColors) {
+              scriptColors = brillianceSim.tick()
+              scriptAccumulator = 0
+            } else {
+              scriptAccumulator += dt * 1000
+              while (scriptAccumulator >= BRILLIANCE_FRAME_MS) {
+                scriptAccumulator -= BRILLIANCE_FRAME_MS
+                scriptColors = brillianceSim.tick()
+              }
+            }
+          } else if (effectScriptKind === 'ember-glow' && emberGlowSim) {
+            if (!scriptColors) {
+              scriptColors = emberGlowSim.tick()
+              scriptAccumulator = 0
+            } else {
+              scriptAccumulator += dt * 1000
+              while (scriptAccumulator >= EMBER_GLOW_FRAME_MS) {
+                scriptAccumulator -= EMBER_GLOW_FRAME_MS
+                scriptColors = emberGlowSim.tick()
+              }
+            }
+          } else if ((effectScriptKind === 'coals' || effectScriptKind === 'twinkle' || effectScriptKind === 'spark') && coalsSim) {
             if (!scriptColors) {
               scriptColors = coalsSim.tick()
               scriptAccumulator = 0
@@ -2352,6 +3204,9 @@ export default function LightPreview3D(props: Props) {
         gentleSim = null
         meteorSim = null
         meteorShowerSim = null
+        stackerSim = null
+        brillianceSim = null
+        emberGlowSim = null
         scriptColors = null
         topCap.visible = false
       }
