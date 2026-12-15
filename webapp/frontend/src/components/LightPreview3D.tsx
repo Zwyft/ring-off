@@ -17,6 +17,18 @@ type RGB = [number, number, number]
 
 const ZONE_COUNT = 50
 
+// AiDot "Firefly" LScript (p_3084): the stick has 8 columns x 6 side zones
+// plus 2 top zones. Each 50 ms frame lights exactly one side zone.
+const FIREFLY_COLS = 8
+const FIREFLY_ROWS = 6
+const FIREFLY_FRAME_MS = 50
+const FIREFLY_SPEED = 128
+const FIREFLY_PALETTE: [number, RGB][] = [
+  [0, [1, 0, 0]],
+  [128, [0, 1, 0]],
+  [255, [0, 0, 1]],
+]
+
 function clamp(value: number, lo = 0, hi = 1) {
   return Math.max(lo, Math.min(hi, value))
 }
@@ -37,6 +49,33 @@ function lerp(a: number, b: number, t: number) {
 function mixRgb(a: RGB, b: RGB, t: number): RGB {
   const k = clamp(t)
   return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]
+}
+
+function sin8(phase: number) {
+  const p = ((phase % 256) + 256) % 256
+  return Math.round((Math.sin((p * Math.PI * 2) / 256) + 1) * 127.5)
+}
+
+function fireflyPaletteColor(index: number): RGB {
+  for (let i = 0; i < FIREFLY_PALETTE.length - 1; i++) {
+    const [posA, rgbA] = FIREFLY_PALETTE[i]
+    const [posB, rgbB] = FIREFLY_PALETTE[i + 1]
+    if (index <= posB) {
+      const t = posB === posA ? 0 : clamp((index - posA) / (posB - posA))
+      return mixRgb(rgbA, rgbB, t)
+    }
+  }
+  return FIREFLY_PALETTE[FIREFLY_PALETTE.length - 1][1]
+}
+
+function fireflyFrame(elapsedMs: number) {
+  // Direct port of onFrame/onRender in the AiDot p_3084 script.
+  const t = elapsedMs / (18 - Math.floor(FIREFLY_SPEED / 16))
+  const x = ((Math.floor(t / 14) % FIREFLY_COLS) + FIREFLY_COLS) % FIREFLY_COLS
+  const yWave = sin8(t * 5) + sin8(t * 4) + sin8(t * 2)
+  const y = clamp(Math.floor(((765 - yWave) * (FIREFLY_ROWS - 1)) / 765), 0, FIREFLY_ROWS - 1)
+  const colorIndex = clamp(Math.floor((y * 255) / (FIREFLY_ROWS - 1) + 0.5), 0, 255)
+  return { x, y, color: fireflyPaletteColor(colorIndex) }
 }
 
 function scaleRgb(a: RGB, k: number): RGB {
@@ -202,10 +241,6 @@ function makeDots(seed: number, count: number, kind: 'firefly' | 'sparkle' | 'as
       color: random(),
     }
   })
-}
-
-function fireflyHeight(time: number, seed: number) {
-  return 0.92 + 0.34 * Math.sin(time * 0.62 + 1.2 + (seed % 7) * 0.1) + 0.05 * Math.sin(time * 1.9 + seed)
 }
 
 function describeEffect(name: string): EffectInfo {
@@ -417,13 +452,9 @@ function renderEffectZones(info: EffectInfo, time: number, write: (i: number, r:
 
     if (style === 'flame' || style === 'coals' || style === 'ember' || style === 'lava' || style === 'candle' || style === 'wick' || style === 'kindle' || style === 'hearth' || style === 'flick') {
       color = flameZone(style, t, time, info)
-        } else if (style === 'firefly') {
-      // Dim frosted stick with a soft glow where the firefly ball passes.
-      const height = fireflyHeight(time, seed) / 1.865
-      const d = (t - height) / 0.07
-      const spill = Math.exp(-d * d) * 0.2
-      const ambient = 0.13 + 0.02 * Math.sin(t * 4.1 + time * 0.8 + seed)
-      color = [spill * 0.72 + ambient * 0.72, spill * 0.95 + ambient * 0.95, spill * 0.36 + ambient * 0.68]
+    } else if (style === 'firefly') {
+      // Firefly is rendered from its AiDot script on the 8 x 6 side grid.
+      color = [0, 0, 0]
     } else if (style === 'ash') {
       color = scaleRgb(flameZone('ember', t, time, info), 0.68)
       for (const hit of dotContribution(info.dots, 'ash', t, time)) {
@@ -615,6 +646,17 @@ export default function LightPreview3D(props: Props) {
     zoneTexture.flipY = false
     zoneTexture.needsUpdate = true
 
+    const fireflyBytes = new Uint8Array(FIREFLY_COLS * FIREFLY_ROWS * 4)
+    const fireflyTexture = new THREE.DataTexture(fireflyBytes, FIREFLY_COLS, FIREFLY_ROWS, THREE.RGBAFormat)
+    fireflyTexture.colorSpace = THREE.SRGBColorSpace
+    fireflyTexture.magFilter = THREE.LinearFilter
+    fireflyTexture.minFilter = THREE.LinearFilter
+    fireflyTexture.generateMipmaps = false
+    fireflyTexture.flipY = false
+    fireflyTexture.wrapS = THREE.RepeatWrapping
+    fireflyTexture.wrapT = THREE.ClampToEdgeWrapping
+    fireflyTexture.needsUpdate = true
+
     const offDiffuserColor = new THREE.Color(0xd7dbe0)
     const onDiffuserColor = new THREE.Color(0x000000)
     // Lambert keeps the frosted plastic matte: no shiny spot when lit.
@@ -624,6 +666,12 @@ export default function LightPreview3D(props: Props) {
       emissiveMap: zoneTexture,
       emissiveIntensity: 0,
     })
+    function useEmissiveMap(texture: THREE.Texture) {
+      if (diffuserMaterial.emissiveMap === texture) return
+      diffuserMaterial.emissiveMap = texture
+      // Three.js does not re-upload an emissiveMap uniform until the material updates.
+      diffuserMaterial.needsUpdate = true
+    }
 
     const diffuserProfile = [
       new THREE.Vector2(0.0, 0.0),
@@ -708,24 +756,10 @@ export default function LightPreview3D(props: Props) {
     floorGlow.renderOrder = 2
     scene.add(floorGlow)
 
-    // Firefly: one small bright ball that circles the stick.
-    const orbGroup = new THREE.Group()
-    orbGroup.visible = false
-    bulbGroup.add(orbGroup)
-    const orbCoreMaterial = new THREE.MeshBasicMaterial({
-      color: 0xfff7ae,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      depthTest: false,
-      toneMapped: false,
-    })
-    const orbCore = new THREE.Mesh(new THREE.SphereGeometry(0.04, 18, 14), orbCoreMaterial)
-    orbCore.renderOrder = 7
-    orbGroup.add(orbCore)
-    const orbGlowMaterial = new THREE.SpriteMaterial({
+    // Soft glow around the single lit zone from the AiDot Firefly script.
+    const fireflyGlowMaterial = new THREE.SpriteMaterial({
       map: glowTexture,
-      color: 0xc9ff74,
+      color: 0xffffff,
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,
@@ -733,31 +767,19 @@ export default function LightPreview3D(props: Props) {
       depthTest: false,
       toneMapped: false,
     })
-    const orbGlow = new THREE.Sprite(orbGlowMaterial)
-    orbGlow.scale.set(0.48, 0.48, 1)
-    orbGlow.renderOrder = 5
-    orbGroup.add(orbGlow)
-    const orbHaloMaterial = new THREE.SpriteMaterial({
-      map: glowTexture,
-      color: 0x8dff5a,
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      depthTest: false,
-      toneMapped: false,
-    })
-    const orbHalo = new THREE.Sprite(orbHaloMaterial)
-    orbHalo.scale.set(1.05, 1.05, 1)
-    orbHalo.renderOrder = 4
-    orbGroup.add(orbHalo)
+    const fireflyGlow = new THREE.Sprite(fireflyGlowMaterial)
+    fireflyGlow.scale.set(0.46, 0.46, 1)
+    fireflyGlow.renderOrder = 6
+    fireflyGlow.visible = false
+    bulbGroup.add(fireflyGlow)
 
     // ── Animation ────────────────────────────────────────────────────────────
     const currentStatic: RGB = [1, 1, 1]
-    const scratchColor = new THREE.Color()
     let smoothLevel = 0
     let onFade = 0
     let fireflyAmount = 0
+    let effectStartTime = 0
+    let fireflyFrameCurrent: ReturnType<typeof fireflyFrame> | null = null
     let theta = 0
     let targetTheta = 0
     let dragging = false
@@ -818,13 +840,35 @@ export default function LightPreview3D(props: Props) {
       if (effectActive && state.effect !== effectName) {
         effectName = state.effect
         effectInfo = describeEffect(effectName)
+        effectStartTime = time
       }
 
+      const fireflyActive = effectActive && effectInfo.style === 'firefly'
       let sumR = 0
       let sumG = 0
       let sumB = 0
 
-      if (effectActive) {
+      if (effectActive && fireflyActive) {
+        const elapsedMs = Math.max(0, (time - effectStartTime) * 1000)
+        const frameMs = Math.floor(elapsedMs / FIREFLY_FRAME_MS) * FIREFLY_FRAME_MS
+        const frame = fireflyFrame(frameMs)
+        fireflyFrameCurrent = frame
+        fireflyBytes.fill(0)
+        // DataTexture row 0 is the bottom of the cylinder; script y=0 is the top.
+        const row = FIREFLY_ROWS - 1 - frame.y
+        const offset = (row * FIREFLY_COLS + frame.x) * 4
+        fireflyBytes[offset] = Math.round(frame.color[0] * 255)
+        fireflyBytes[offset + 1] = Math.round(frame.color[1] * 255)
+        fireflyBytes[offset + 2] = Math.round(frame.color[2] * 255)
+        fireflyBytes[offset + 3] = 255
+        fireflyTexture.needsUpdate = true
+        useEmissiveMap(fireflyTexture)
+        sumR = frame.color[0]
+        sumG = frame.color[1]
+        sumB = frame.color[2]
+        uploadedZones = true
+      } else if (effectActive) {
+        fireflyFrameCurrent = null
         renderEffectZones(effectInfo, time, (index, r, g, b) => {
           const offset = index * 4
           zoneBytes[offset] = Math.round(clamp(r) * 255)
@@ -835,9 +879,11 @@ export default function LightPreview3D(props: Props) {
           sumG += g
           sumB += b
         })
+        useEmissiveMap(zoneTexture)
         zoneTexture.needsUpdate = true
         uploadedZones = true
       } else if (isOn) {
+        useEmissiveMap(zoneTexture)
         const target = staticRgb(state)
         const ease = 1 - Math.exp(-dt * 8)
         currentStatic[0] += (target[0] - currentStatic[0]) * ease
@@ -860,41 +906,31 @@ export default function LightPreview3D(props: Props) {
         sumB = b * ZONE_COUNT
       } else {
         effectName = ''
+        fireflyFrameCurrent = null
       }
 
       const avgR = clamp(sumR / ZONE_COUNT)
       const avgG = clamp(sumG / ZONE_COUNT)
       const avgB = clamp(sumB / ZONE_COUNT)
-      let maxAvg = Math.max(avgR, avgG, avgB)
+      const maxAvg = Math.max(avgR, avgG, avgB)
       averageColor.setRGB(avgR, avgG, avgB, THREE.SRGBColorSpace)
 
-      // Firefly orb: a small glowing ball that circles the stick and bobs up/down.
-      const fireflyActive = effectActive && effectInfo.style === 'firefly'
+      // Firefly glow: sits on the exact zone lit by the AiDot script.
       fireflyAmount += ((fireflyActive ? 1 : 0) - fireflyAmount) * (1 - Math.exp(-dt * 8))
-      if (fireflyAmount > 0.015) {
-        const angle = time * 0.92 + 0.28 * Math.sin(time * 0.55 + 0.7)
-        const height = fireflyHeight(time, effectInfo.seed)
-        const radius = 0.515
-        orbGroup.visible = true
-        orbGroup.position.set(Math.cos(angle) * radius, height, Math.sin(angle) * radius)
-        const pulse = 0.62 + 0.38 * (0.5 + 0.5 * Math.sin(time * 3.1 + Math.sin(time * 1.2) * 1.8))
-        const fade = fireflyAmount * (0.25 + 0.75 * smoothLevel)
-        // When the ball is on the far side, show a softer glow through the frosted glass.
-        const front = 0.5 + 0.5 * Math.sin(angle)
-        const back = 1 - front
-        orbCoreMaterial.opacity = clamp(fade * pulse * (0.2 + 0.8 * front))
-        orbCore.scale.setScalar((0.85 + 0.3 * pulse) * (0.85 + 0.15 * front))
-        orbGlowMaterial.opacity = clamp(fade * (0.55 + 0.4 * pulse) * (0.35 + 0.65 * front))
-        const glowSize = 0.52 + 0.18 * pulse + 0.28 * back
-        orbGlow.scale.set(glowSize, glowSize, 1)
-        orbHaloMaterial.opacity = clamp(fade * (0.18 + 0.16 * pulse) * (0.5 + 0.5 * front))
-        const haloSize = 1.15 + 0.28 * pulse + 0.3 * back
-        orbHalo.scale.set(haloSize, haloSize, 1)
-        scratchColor.setRGB(0.78, 1, 0.45, THREE.SRGBColorSpace)
-        averageColor.lerp(scratchColor, fireflyAmount * 0.9)
-        maxAvg = Math.max(maxAvg, fireflyAmount * (0.38 + 0.3 * pulse))
+      if (fireflyActive && fireflyAmount > 0.015 && fireflyFrameCurrent) {
+        const frame = fireflyFrameCurrent
+        const phi = (Math.PI * 2 * (frame.x + 0.5)) / FIREFLY_COLS
+        const zoneY = 1.865 * (1 - (frame.y + 0.5) / FIREFLY_ROWS)
+        fireflyGlow.position.set(Math.sin(phi) * 0.502, zoneY, Math.cos(phi) * 0.502)
+        const front = 0.5 + 0.5 * Math.cos(phi - theta)
+        const fade = fireflyAmount * (0.2 + 0.8 * smoothLevel)
+        fireflyGlowMaterial.color.setRGB(frame.color[0], frame.color[1], frame.color[2], THREE.SRGBColorSpace)
+        fireflyGlowMaterial.opacity = clamp(fade * (0.14 + 0.48 * front))
+        const size = 0.44 + 0.14 * (1 - front)
+        fireflyGlow.scale.set(size, size, 1)
+        fireflyGlow.visible = true
       } else {
-        orbGroup.visible = false
+        fireflyGlow.visible = false
       }
 
       // Diffuser: frosted white when off, glowing zones when on.
@@ -903,9 +939,9 @@ export default function LightPreview3D(props: Props) {
 
       // Soft light from the stick onto the backdrop and floor.
       glowMaterial.color.copy(averageColor)
-      glowMaterial.opacity = smoothLevel * Math.min(0.58, 0.10 + maxAvg * 0.48)
+      glowMaterial.opacity = smoothLevel * (fireflyActive ? Math.min(0.3, maxAvg * 6) : Math.min(0.58, 0.10 + maxAvg * 0.48))
       floorGlowMaterial.color.copy(averageColor)
-      floorGlowMaterial.opacity = smoothLevel * Math.min(0.7, 0.10 + maxAvg * 0.62)
+      floorGlowMaterial.opacity = smoothLevel * (fireflyActive ? Math.min(0.4, maxAvg * 8) : Math.min(0.7, 0.10 + maxAvg * 0.62))
 
       if (!uploadedZones && !isOn) {
         for (let i = 0; i < zoneBytes.length; i++) zoneBytes[i] = 0
@@ -951,6 +987,7 @@ export default function LightPreview3D(props: Props) {
       backdropTexture.dispose()
       glowTexture.dispose()
       zoneTexture.dispose()
+      fireflyTexture.dispose()
       renderer.dispose()
       renderer.forceContextLoss()
       if (canvas.parentElement === host) host.removeChild(canvas)
