@@ -23,6 +23,12 @@ const GRID_COLS = 8
 const GRID_ROWS = 6
 const SIDE_HEIGHT = 1.67
 const SIDE_ZONE_COUNT = GRID_COLS * GRID_ROWS
+// Each zone is drawn as a block of texels so bilinear filtering only softens
+// the zone edge a little instead of blurring one whole zone into the next.
+const GRID_TEX_SCALE = 4
+const GRID_TEX_COLS = GRID_COLS * GRID_TEX_SCALE
+const GRID_TEX_ROWS = GRID_ROWS * GRID_TEX_SCALE
+const TOP_TEX_WIDTH = 32
 const FIREFLY_FRAME_MS = 50
 const FIREFLY_SPEED = 128
 const FIREFLY_PALETTE: [number, RGB][] = [
@@ -1069,6 +1075,7 @@ export class CoalsSim {
   private fadeDownAmount: number
   private intensity: number
   private readonly palette: [number, ByteRgb][]
+  private firstTick = true
 
   constructor(speed = 128, brightness = 127, intensity = 200, palette: [number, ByteRgb][] = COALS_PALETTE) {
     // AiDot Coals defaults: brightness 127, speed 128, intensity 200.
@@ -1088,7 +1095,8 @@ export class CoalsSim {
       for (let j = 0; j < 5; j++) {
         const index = randInt(0, ZONE_COUNT - 1)
         const cell = this.data[index]
-        if (cell.flag === 0 && cell.r === 0 && cell.g === 0 && cell.b === 0) {
+        // Lua leaves data[0] nil until the first onRender pass.
+        if (!(this.firstTick && index === 0) && cell.flag === 0 && cell.r === 0 && cell.g === 0 && cell.b === 0) {
           const [r, g, b] = paletteColorBytes(this.palette, randInt(0, 255))
           cell.flag = 1
           cell.r = r
@@ -1139,6 +1147,7 @@ export class CoalsSim {
       cell.b = b
       colors[index] = [r / 255, g / 255, b / 255]
     }
+    this.firstTick = false
     return colors
   }
 }
@@ -1808,8 +1817,8 @@ export default function LightPreview3D(props: Props) {
     zoneTexture.flipY = false
     zoneTexture.needsUpdate = true
 
-    const gridBytes = new Uint8Array(GRID_COLS * GRID_ROWS * 4)
-    const gridTexture = new THREE.DataTexture(gridBytes, GRID_COLS, GRID_ROWS, THREE.RGBAFormat)
+    const gridBytes = new Uint8Array(GRID_TEX_COLS * GRID_TEX_ROWS * 4)
+    const gridTexture = new THREE.DataTexture(gridBytes, GRID_TEX_COLS, GRID_TEX_ROWS, THREE.RGBAFormat)
     gridTexture.colorSpace = THREE.SRGBColorSpace
     gridTexture.magFilter = THREE.LinearFilter
     gridTexture.minFilter = THREE.LinearFilter
@@ -1827,6 +1836,7 @@ export default function LightPreview3D(props: Props) {
       emissive: new THREE.Color(0xffffff),
       emissiveMap: zoneTexture,
       emissiveIntensity: 0,
+      toneMapped: false,
     })
     function useEmissiveMap(texture: THREE.Texture) {
       if (diffuserMaterial.emissiveMap === texture) return
@@ -1860,8 +1870,8 @@ export default function LightPreview3D(props: Props) {
     bulbGroup.add(diffuser)
 
     // Top zones 48 and 49: two halves of the rounded top of the diffuser.
-    const topBytes = new Uint8Array(2 * 4)
-    const topTexture = new THREE.DataTexture(topBytes, 2, 1, THREE.RGBAFormat)
+    const topBytes = new Uint8Array(TOP_TEX_WIDTH * 4)
+    const topTexture = new THREE.DataTexture(topBytes, TOP_TEX_WIDTH, 1, THREE.RGBAFormat)
     topTexture.colorSpace = THREE.SRGBColorSpace
     topTexture.magFilter = THREE.LinearFilter
     topTexture.minFilter = THREE.LinearFilter
@@ -1875,6 +1885,7 @@ export default function LightPreview3D(props: Props) {
       emissive: new THREE.Color(0xffffff),
       emissiveMap: topTexture,
       emissiveIntensity: 0,
+      toneMapped: false,
     })
     const topProfile = [
       new THREE.Vector2(0.502, SIDE_HEIGHT + 0.001),
@@ -2255,22 +2266,36 @@ export default function LightPreview3D(props: Props) {
               const y = index % GRID_ROWS
               // DataTexture row 0 is the bottom of the cylinder; script y=0 is the top.
               const row = GRID_ROWS - 1 - y
-              const offset = (row * GRID_COLS + x) * 4
-              gridBytes[offset] = Math.round(clamp(color[0]) * 255)
-              gridBytes[offset + 1] = Math.round(clamp(color[1]) * 255)
-              gridBytes[offset + 2] = Math.round(clamp(color[2]) * 255)
-              gridBytes[offset + 3] = 255
+              const cr = Math.round(clamp(color[0]) * 255)
+              const cg = Math.round(clamp(color[1]) * 255)
+              const cb = Math.round(clamp(color[2]) * 255)
+              for (let sy = 0; sy < GRID_TEX_SCALE; sy++) {
+                const lineOffset = ((row * GRID_TEX_SCALE + sy) * GRID_TEX_COLS + x * GRID_TEX_SCALE) * 4
+                for (let sx = 0; sx < GRID_TEX_SCALE; sx++) {
+                  const offset = lineOffset + sx * 4
+                  gridBytes[offset] = cr
+                  gridBytes[offset + 1] = cg
+                  gridBytes[offset + 2] = cb
+                  gridBytes[offset + 3] = 255
+                }
+              }
             }
           }
           gridTexture.needsUpdate = true
           const topColors = [colors[48] ?? [0, 0, 0] as RGB, colors[49] ?? [0, 0, 0] as RGB]
+          const half = TOP_TEX_WIDTH / 2
           for (let pixel = 0; pixel < 2; pixel++) {
             const color = topColors[pixel]
-            const offset = pixel * 4
-            topBytes[offset] = Math.round(clamp(color[0]) * 255)
-            topBytes[offset + 1] = Math.round(clamp(color[1]) * 255)
-            topBytes[offset + 2] = Math.round(clamp(color[2]) * 255)
-            topBytes[offset + 3] = 255
+            const tr = Math.round(clamp(color[0]) * 255)
+            const tg = Math.round(clamp(color[1]) * 255)
+            const tb = Math.round(clamp(color[2]) * 255)
+            for (let i = 0; i < half; i++) {
+              const offset = (pixel * half + i) * 4
+              topBytes[offset] = tr
+              topBytes[offset + 1] = tg
+              topBytes[offset + 2] = tb
+              topBytes[offset + 3] = 255
+            }
           }
           topTexture.needsUpdate = true
           topCap.visible = true
@@ -2356,9 +2381,9 @@ export default function LightPreview3D(props: Props) {
       }
 
       // Diffuser: frosted white when off, glowing zones when on.
-      diffuserMaterial.emissiveIntensity = smoothLevel * 1.12
+      diffuserMaterial.emissiveIntensity = smoothLevel
       diffuserMaterial.color.copy(offDiffuserColor).lerp(onDiffuserColor, onFade)
-      topMaterial.emissiveIntensity = smoothLevel * 1.12
+      topMaterial.emissiveIntensity = smoothLevel
       topMaterial.color.copy(offDiffuserColor).lerp(onDiffuserColor, onFade)
 
       // Soft light from the stick onto the backdrop and floor.
