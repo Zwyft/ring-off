@@ -91,7 +91,7 @@ function fireflyFrame(elapsedMs: number) {
 }
 
 type ByteRgb = [number, number, number]
-type ScriptEffectKind = 'firefly' | 'heart' | 'smile' | 'campfire' | 'coals' | 'rainbow-spin' | 'icefire' | 'lava' | 'lightning' | 'autumn' | 'halo' | 'twinkle' | 'aurora' | 'sunset' | 'warm' | 'golden' | 'gentle' | 'meteor' | 'spark' | 'seawave' | 'oxygen' | 'color-preset' | 'fading' | 'breath' | 'meteor-shower' | 'ivory' | 'slant' | 'glowfall' | 'static' | 'hover' | 'afterglow' | 'swirl' | 'party' | 'drop' | 'serenity' | 'smooth' | 'radiance' | 'flare' | 'x-shape' | 'cross' | 'heartbeat' | 'spaceship' | 'stacker' | 'jump' | 'ripple' | 'vibe' | 'honey' | 'shimmer' | 'brilliance' | 'ember-glow' | 'halloween-coral' | 'halloween-venom' | 'halloween-eye' | 'halloween-demon' | 'halloween-pumpkin' | 'halloween-eyes' | 'halloween-drift' | 'halloween-spiral' | 'halloween-circle' | 'halloween-stagger' | 'halloween-magic' | 'christmas-blink' | 'christmas-cane' | 'christmas-glowmerry' | 'christmas-honey' | 'christmas-dance' | 'christmas-surge' | 'christmas-jump' | 'christmas-sweep' | 'valentine-sweet' | 'valentine-berry' | 'valentine-velvet' | 'valentine-blush' | 'winter' | 'spring' | 'thanksgiving' | 'thanksgiving-spread' | 'grinch'
+type ScriptEffectKind = 'firefly' | 'heart' | 'smile' | 'campfire' | 'coals' | 'rainbow-spin' | 'icefire' | 'lava' | 'lightning' | 'autumn' | 'halo' | 'twinkle' | 'aurora' | 'sunset' | 'warm' | 'golden' | 'gentle' | 'meteor' | 'spark' | 'seawave' | 'oxygen' | 'color-preset' | 'fading' | 'breath' | 'meteor-shower' | 'ivory' | 'slant' | 'glowfall' | 'static' | 'hover' | 'afterglow' | 'swirl' | 'party' | 'drop' | 'serenity' | 'smooth' | 'radiance' | 'flare' | 'x-shape' | 'cross' | 'heartbeat' | 'spaceship' | 'stacker' | 'jump' | 'ripple' | 'vibe' | 'honey' | 'shimmer' | 'brilliance' | 'ember-glow' | 'halloween-coral' | 'halloween-venom' | 'halloween-eye' | 'halloween-demon' | 'halloween-pumpkin' | 'halloween-eyes' | 'halloween-drift' | 'halloween-spiral' | 'halloween-circle' | 'halloween-stagger' | 'halloween-magic' | 'christmas-blink' | 'christmas-cane' | 'christmas-glowmerry' | 'christmas-honey' | 'christmas-dance' | 'christmas-surge' | 'christmas-jump' | 'christmas-sweep' | 'valentine-sweet' | 'valentine-berry' | 'valentine-velvet' | 'valentine-blush' | 'winter' | 'spring' | 'thanksgiving' | 'thanksgiving-spread' | 'grinch' | 'red-blue' | 'red-green' | 'yellow-purple' | 'purple-green' | 'purple-yellow' | 'pink-yellow' | 'orange-red' | 'orange-cyan' | 'pink-green' | 'green-red' | 'orange-blue' | 'cyan-red' | 'blue-red' | 'super-bowl' | 'independence-leap' | 'easter-jump' | 'summer' | 'bloom' | 'new-year-cheer' | 'candy' | 'st-patricks-day' | 'twilight' | 'sky' | 'surround' | 'cotton' | 'aurae' | 'oblique' | 'current' | 'spin' | 'glimmer' | 'drift' | 'wip' | 'lumina' | 'surge' | 'spiral' | 'cherry' | 'glowtide' | 'flick' | 'kindle' | 'wick'
 
 const COALS_FRAME_MS = 24
 const FADING_FRAME_MS = 50
@@ -164,6 +164,21 @@ const SPRING_FRAME_MS = 100
 const THANKSGIVING_FRAME_MS = 40
 const THANKSGIVING_SPREAD_FRAME_MS = 60
 const GRINCH_FRAME_MS = 24
+const PAIR_FRAME_MS = 30
+const SUPER_BOWL_FRAME_MS = 50
+const INDEPENDENCE_LEAP_FRAME_MS = 80
+const JUMP_FLASH_FRAME_MS = 40
+const CANDY_FRAME_MS = 40
+const SKY_FRAME_MS = 40
+const SURROUND_FRAME_MS = 24
+const COTTON_FRAME_MS = 60
+const FLOW_SHIFT_FRAME_MS = 60
+const DRIFT_FRAME_MS = 40
+const LUMINA_FRAME_MS = 24
+const SURGE_FRAME_MS = 100
+const SPIRAL_FRAME_MS = 40
+const FLICK_FRAME_MS = 50
+const KINDLE_FRAME_MS = 33
 
 const CAMPFIRE_PALETTE: [number, ByteRgb][] = [
   [0, [0, 0, 0]],
@@ -487,6 +502,215 @@ const THANKSGIVING_SPREAD_PALETTE: [number, ByteRgb][] = [
   [255, [139, 69, 19]],
 ]
 
+const SUPER_BOWL_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 0, 0]],
+  [255, [0, 0, 255]],
+]
+
+const EASTER_JUMP_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 0, 0]],
+  [51, [204, 0, 255]],
+  [102, [255, 184, 0]],
+  [153, [51, 255, 0]],
+  [204, [0, 20, 255]],
+  [255, [204, 0, 255]],
+]
+
+const SUMMER_PALETTE: [number, ByteRgb][] = [
+  [0, [38, 255, 0]],
+  [255, [255, 252, 74]],
+]
+
+const BLOOM_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 25, 0]],
+  [127, [255, 0, 230]],
+  [255, [229, 255, 0]],
+]
+
+const ST_PATRICKS_PALETTE: [number, ByteRgb][] = [
+  [0, [38, 255, 0]],
+  [255, [150, 255, 125]],
+]
+
+const COTTON_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 123, 0]],
+  [31, [255, 178, 122]],
+  [63, [255, 178, 122]],
+  [95, [255, 137, 74]],
+  [127, [255, 137, 74]],
+  [159, [255, 137, 74]],
+  [191, [255, 140, 69]],
+  [223, [255, 140, 69]],
+  [255, [255, 140, 69]],
+]
+
+const AURAE_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 128, 0]],
+  [85, [255, 106, 0]],
+  [170, [255, 132, 0]],
+  [255, [255, 174, 0]],
+]
+
+const OBLIQUE_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 183, 0]],
+  [85, [255, 174, 0]],
+  [170, [255, 123, 0]],
+  [255, [255, 115, 0]],
+]
+
+const CURRENT_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 149, 43]],
+  [36, [255, 145, 0]],
+  [72, [255, 187, 128]],
+  [109, [255, 166, 23]],
+  [145, [255, 143, 69]],
+  [182, [255, 143, 69]],
+  [218, [255, 143, 69]],
+  [255, [255, 111, 0]],
+]
+
+const SPIN_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 85, 85]],
+  [51, [255, 221, 51]],
+  [102, [51, 153, 255]],
+  [153, [186, 85, 211]],
+  [204, [255, 105, 180]],
+  [255, [255, 85, 85]],
+]
+
+const GLIMMER_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 136, 0]],
+  [51, [255, 149, 0]],
+  [102, [255, 149, 0]],
+  [153, [255, 153, 0]],
+  [204, [255, 157, 0]],
+  [255, [255, 94, 0]],
+]
+
+const DRIFT_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 0, 0]],
+  [128, [255, 128, 0]],
+  [255, [255, 255, 0]],
+]
+
+const WICK_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 128, 0]],
+  [36, [255, 136, 0]],
+  [72, [255, 136, 0]],
+  [109, [255, 136, 0]],
+  [145, [255, 136, 0]],
+  [182, [255, 136, 0]],
+  [218, [255, 132, 0]],
+  [255, [255, 149, 0]],
+]
+
+const WIP_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 111, 0]],
+  [28, [255, 111, 0]],
+  [56, [255, 111, 0]],
+  [85, [255, 111, 0]],
+  [113, [255, 111, 0]],
+  [141, [255, 111, 0]],
+  [170, [255, 136, 0]],
+  [198, [255, 136, 0]],
+  [226, [255, 136, 0]],
+  [255, [255, 136, 0]],
+]
+
+const LUMINA_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 170, 0]],
+  [85, [255, 145, 0]],
+  [170, [255, 187, 0]],
+  [255, [255, 170, 0]],
+]
+
+const SURGE_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 136, 0]],
+  [85, [255, 140, 0]],
+  [170, [255, 170, 0]],
+  [255, [255, 191, 0]],
+]
+
+const SPIRAL_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 0, 0]],
+  [127, [0, 255, 0]],
+  [255, [255, 0, 0]],
+]
+
+const GLOWTIDE_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 145, 0]],
+  [28, [255, 149, 0]],
+  [56, [255, 140, 0]],
+  [85, [255, 153, 0]],
+  [113, [255, 101, 5]],
+  [141, [255, 101, 5]],
+  [170, [255, 111, 0]],
+  [198, [255, 145, 71]],
+  [226, [255, 175, 143]],
+  [255, [255, 207, 189]],
+]
+
+const CHERRY_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 106, 0]],
+  [17, [255, 106, 0]],
+  [34, [255, 119, 0]],
+  [51, [255, 119, 0]],
+  [68, [255, 47, 0]],
+  [85, [255, 47, 0]],
+  [102, [255, 47, 0]],
+  [119, [255, 72, 0]],
+  [136, [255, 72, 0]],
+  [153, [255, 72, 0]],
+  [170, [255, 72, 0]],
+  [187, [255, 72, 0]],
+  [204, [255, 72, 0]],
+  [221, [255, 72, 0]],
+  [238, [255, 72, 0]],
+  [255, [255, 72, 0]],
+]
+
+const FLICK_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 128, 0]],
+  [63, [255, 98, 0]],
+  [127, [255, 157, 0]],
+  [191, [255, 157, 0]],
+  [255, [255, 119, 0]],
+]
+
+const KINDLE_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 132, 0]],
+  [21, [255, 132, 0]],
+  [42, [255, 132, 0]],
+  [63, [255, 132, 0]],
+  [85, [255, 132, 0]],
+  [106, [255, 128, 0]],
+  [127, [255, 128, 0]],
+  [148, [255, 140, 0]],
+  [170, [255, 126, 46]],
+  [191, [255, 123, 0]],
+  [212, [255, 123, 0]],
+  [233, [255, 123, 0]],
+  [255, [255, 111, 0]],
+]
+
+// The 13 two-colour pair effects share one LScript. All use intensity 2,
+// speed 25, offset 5 and 30 ms frames; only their two palette colours differ.
+const PAIR_FLAME_PALETTES: Record<string, [ByteRgb, ByteRgb]> = {
+  'red-blue': [[255, 0, 0], [0, 72, 255]],
+  'red-green': [[255, 0, 68], [64, 255, 0]],
+  'yellow-purple': [[255, 230, 0], [123, 0, 255]],
+  'purple-green': [[132, 0, 255], [4, 255, 0]],
+  'purple-yellow': [[140, 0, 255], [255, 200, 0]],
+  'pink-yellow': [[255, 0, 225], [255, 200, 0]],
+  'orange-red': [[255, 136, 0], [255, 0, 25]],
+  'orange-cyan': [[255, 123, 0], [0, 255, 119]],
+  'pink-green': [[255, 0, 251], [0, 255, 8]],
+  'green-red': [[0, 255, 13], [255, 0, 85]],
+  'orange-blue': [[255, 132, 0], [0, 55, 255]],
+  'cyan-red': [[0, 234, 255], [255, 0, 64]],
+  'blue-red': [[0, 51, 255], [255, 0, 0]],
+}
+
 function scriptEffectKindFor(name: string): ScriptEffectKind | null {
   switch (name.trim().toLowerCase()) {
     case 'firefly': return 'firefly'
@@ -582,6 +806,48 @@ function scriptEffectKindFor(name: string): ScriptEffectKind | null {
     case 'thanksgiving': return 'thanksgiving'
     case 'thanksgiving-spread': return 'thanksgiving-spread'
     case 'grinch': return 'grinch'
+    case 'independence-celebrate': return 'jump'
+    case 'diffuse': return 'thanksgiving-spread'
+    case 'red-blue': return 'red-blue'
+    case 'red-green': return 'red-green'
+    case 'yellow-purple': return 'yellow-purple'
+    case 'purple-green': return 'purple-green'
+    case 'purple-yellow': return 'purple-yellow'
+    case 'pink-yellow': return 'pink-yellow'
+    case 'orange-red': return 'orange-red'
+    case 'orange-cyan': return 'orange-cyan'
+    case 'pink-green': return 'pink-green'
+    case 'green-red': return 'green-red'
+    case 'orange-blue': return 'orange-blue'
+    case 'cyan-red': return 'cyan-red'
+    case 'blue-red': return 'blue-red'
+    case 'super bowl': return 'super-bowl'
+    case 'independence-leap': return 'independence-leap'
+    case 'easter-jump': return 'easter-jump'
+    case 'summer': return 'summer'
+    case 'bloom': return 'bloom'
+    case 'new year-cheer': return 'new-year-cheer'
+    case 'candy': return 'candy'
+    case "st. patrick's day": return 'st-patricks-day'
+    case 'twilight': return 'twilight'
+    case 'sky': return 'sky'
+    case 'surround': return 'surround'
+    case 'cotton': return 'cotton'
+    case 'aurae': return 'aurae'
+    case 'oblique': return 'oblique'
+    case 'current': return 'current'
+    case 'spin': return 'spin'
+    case 'glimmer': return 'glimmer'
+    case 'drift': return 'drift'
+    case 'wip': return 'wip'
+    case 'lumina': return 'lumina'
+    case 'surge': return 'surge'
+    case 'spiral': return 'spiral'
+    case 'cherry': return 'cherry'
+    case 'glowtide': return 'glowtide'
+    case 'flick': return 'flick'
+    case 'kindle': return 'kindle'
+    case 'wick': return 'wick'
     default: return null
   }
 }
@@ -1356,9 +1622,9 @@ export function swirlFrame(elapsedMs: number): RGB[] {
   return colors
 }
 
-export function partyFrame(elapsedMs: number): RGB[] {
-  // Direct port of the AiDot Party LScript (33 ms frames, intensity 128).
-  const frameMs = Math.floor(elapsedMs / PARTY_FRAME_MS) * PARTY_FRAME_MS
+function partyWaveFrame(elapsedMs: number, palette: [number, ByteRgb][], frameMsDuration: number): RGB[] {
+  // Shared by Party and Kindle (33 ms frames, intensity 128).
+  const frameMs = Math.floor(elapsedMs / frameMsDuration) * frameMsDuration
   const t = frameMs / 1000
   // The script picks two random phase offsets at start. Fixed values keep the
   // same wave pattern for every preview session.
@@ -1370,9 +1636,19 @@ export function partyFrame(elapsedMs: number): RGB[] {
     const wave2 = Math.cos(index * 0.2 + t * 1.5 + phaseOffset2 * Math.PI * 2)
     const mix = (wave1 + wave2) * 0.5 + 0.5
     const z = clamp(Math.floor(mix * 255), 0, 255)
-    colors[index] = paletteRgb(PARTY_PALETTE, z)
+    colors[index] = paletteRgb(palette, z)
   }
   return colors
+}
+
+export function partyFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Party LScript (33 ms frames, intensity 128).
+  return partyWaveFrame(elapsedMs, PARTY_PALETTE, PARTY_FRAME_MS)
+}
+
+export function kindleFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Kindle LScript (same script as Party, 33 ms frames).
+  return partyWaveFrame(elapsedMs, KINDLE_PALETTE, KINDLE_FRAME_MS)
 }
 
 export function dropFrame(elapsedMs: number): RGB[] {
@@ -2159,8 +2435,8 @@ export function halloweenCircleFrame(elapsedMs: number): RGB[] {
   return colors
 }
 
-export function sweepFrame(elapsedMs: number): RGB[] {
-  // Shared by Christmas-Sweep and Halloween-Stagger (speed 60, 24 ms frames).
+function sweepPaletteFrame(elapsedMs: number, palette: [number, ByteRgb][]): RGB[] {
+  // Shared by Christmas-Sweep, Halloween-Stagger and Wip (speed 60, 24 ms frames).
   const { frameMs } = frameClock(elapsedMs, SWEEP_FRAME_MS)
   const bpm16 = 60 << 8
   const stp = Math.floor(frameMs / 20) & 0xFF
@@ -2171,7 +2447,7 @@ export function sweepFrame(elapsedMs: number): RGB[] {
   for (let index = 0; index < ZONE_COUNT; index++) {
     const z = mod(stp + index * 2, 256)
     const brightness = (beatscale - stp + index * 10) & 0xFF
-    const [r, g, b] = paletteColorBytes(TWINKLE_PALETTE, z)
+    const [r, g, b] = paletteColorBytes(palette, z)
     colors[index] = [
       (Math.floor((r * (1 + brightness)) / 256) & 0xFF) / 255,
       (Math.floor((g * (1 + brightness)) / 256) & 0xFF) / 255,
@@ -2179,6 +2455,15 @@ export function sweepFrame(elapsedMs: number): RGB[] {
     ]
   }
   return colors
+}
+
+export function sweepFrame(elapsedMs: number): RGB[] {
+  return sweepPaletteFrame(elapsedMs, TWINKLE_PALETTE)
+}
+
+export function wipFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Wip LScript (same script as Sweep/Stagger, own palette).
+  return sweepPaletteFrame(elapsedMs, WIP_PALETTE)
 }
 
 export function halloweenMagicFrame(elapsedMs: number): RGB[] {
@@ -2398,7 +2683,8 @@ export function christmasJumpFrame(elapsedMs: number): RGB[] {
   return colors
 }
 
-export function valentineSweetFrame(elapsedMs: number): RGB[] {
+function sweetWaveFrame(elapsedMs: number, palette: [number, ByteRgb][]): RGB[] {
+  // Shared by Valentine-Sweet and Cherry (30 ms frames, speed 6, freq 64, white fg).
   const { frameIndex } = frameClock(elapsedMs, VALENTINE_SWEET_FRAME_MS)
   const step = (1 + (frameIndex + 1) * 6) % 256
   const colors: RGB[] = new Array(ZONE_COUNT)
@@ -2406,7 +2692,7 @@ export function valentineSweetFrame(elapsedMs: number): RGB[] {
     const wavePos = (index * 64 + step) % 256
     const bri = sin8(wavePos) / 255
     const z = Math.floor((index * 256) / ZONE_COUNT)
-    const [pr, pg, pb] = paletteColorBytes(RED_GREEN_BLUE_PALETTE, z)
+    const [pr, pg, pb] = paletteColorBytes(palette, z)
     colors[index] = byteRgb(
       Math.floor(255 * (1 - bri) + pr * bri),
       Math.floor(255 * (1 - bri) + pg * bri),
@@ -2414,6 +2700,15 @@ export function valentineSweetFrame(elapsedMs: number): RGB[] {
     )
   }
   return colors
+}
+
+export function valentineSweetFrame(elapsedMs: number): RGB[] {
+  return sweetWaveFrame(elapsedMs, RED_GREEN_BLUE_PALETTE)
+}
+
+export function cherryFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Cherry LScript (same script and timing as Valentine-Sweet).
+  return sweetWaveFrame(elapsedMs, CHERRY_PALETTE)
 }
 
 export class ValentineBerrySim {
@@ -2594,6 +2889,494 @@ export function grinchFrame(elapsedMs: number): RGB[] {
     colors[index] = hsvToRgb(hue, 1, 1)
   }
   return colors
+}
+
+function blendRgb(r1: number, g1: number, b1: number, r2: number, g2: number, b2: number, weight: number): ByteRgb {
+  const w1 = 255 - weight
+  return [
+    Math.floor((r1 * w1 + r2 * weight) / 255),
+    Math.floor((g1 * w1 + g2 * weight) / 255),
+    Math.floor((b1 * w1 + b2 * weight) / 255),
+  ]
+}
+
+export function superBowlFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Super Bowl LScript (50 ms frames, intensity 230, speed 100, direction 0).
+  const { frameMs } = frameClock(elapsedMs, SUPER_BOWL_FRAME_MS)
+  const wavePhase = triangle01(mod(frameMs, 3000) / 3000)
+  const intensity = 230
+  const [rF, gF, bF] = paletteColorBytes(SUPER_BOWL_PALETTE, 0)
+  const [rR, gR, bR] = paletteColorBytes(SUPER_BOWL_PALETTE, 255)
+  const maxDim = GRID_ROWS
+  const forwardPos = (maxDim - 1) * wavePhase
+  const reversePos = (maxDim - 1) * (1 - wavePhase)
+  const scale = intensity / 255
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const coord = index % GRID_ROWS
+    const distF = Math.max(0, 1 - Math.min(1, Math.abs(coord - forwardPos) / (maxDim / 2)))
+    const distR = Math.max(0, 1 - Math.min(1, Math.abs(coord - reversePos) / (maxDim / 2)))
+    const overlap = distF * distR
+    colors[index] = byteRgb(
+      Math.floor(Math.min(255, rF * distF + rR * distR + ((rF + rR) / 2) * overlap * 0.4) * scale),
+      Math.floor(Math.min(255, gF * distF + gR * distR + ((gF + gR) / 2) * overlap * 0.4) * scale),
+      Math.floor(Math.min(255, bF * distF + bR * distR + ((bF + bR) / 2) * overlap * 0.4) * scale),
+    )
+  }
+  return colors
+}
+
+export function independenceLeapFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Independence-Leap LScript (80 ms frames, 5 s cycle).
+  const { frameMs } = frameClock(elapsedMs, INDEPENDENCE_LEAP_FRAME_MS)
+  const cycle = mod(frameMs, 5000) / 5000
+  const phase = cycle * Math.PI * 2
+  const deepBlue: ByteRgb = [0, 50, 180]
+  const deepRed: ByteRgb = [140, 10, 10]
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    if (index >= GRID_ROWS * GRID_COLS) {
+      const breathe = 0.4 + 0.6 * (Math.sin(phase) * 0.5 + 0.5)
+      colors[index] = byteRgb(
+        Math.floor(deepBlue[0] * breathe),
+        Math.floor(deepBlue[1] * breathe),
+        Math.floor(deepBlue[2] * breathe),
+      )
+    } else {
+      const row = index % GRID_ROWS
+      const col = Math.floor(index / GRID_ROWS)
+      const t = mod(col / GRID_COLS + cycle, 1)
+      const pulse = Math.abs(Math.sin((t + (row / GRID_ROWS) * 0.5) * Math.PI * 4))
+      const brightness = 0.4 + 0.6 * pulse
+      colors[index] = byteRgb(
+        Math.floor(Math.floor(deepBlue[0] + (deepRed[0] - deepBlue[0]) * pulse) * brightness),
+        Math.floor(Math.floor(deepBlue[1] + (deepRed[1] - deepBlue[1]) * pulse) * brightness),
+        Math.floor(Math.floor(deepBlue[2] + (deepRed[2] - deepBlue[2]) * pulse) * brightness),
+      )
+    }
+  }
+  return colors
+}
+
+export function jumpFlashFrame(elapsedMs: number, speed: number, palette: [number, ByteRgb][]): RGB[] {
+  // Shared by Easter-Jump, Summer, Bloom, New Year-Cheer and St. Patrick's Day (40 ms frames).
+  const { frameMs } = frameClock(elapsedMs, JUMP_FLASH_FRAME_MS)
+  const duration = Math.max(600, 4000 - Math.floor((speed * 2000) / 128))
+  const now = mod(frameMs, duration) / duration
+  const groupCount = Math.max(1, Math.floor((ZONE_COUNT + 1) / 2))
+  const phases: number[] = new Array(groupCount + 1)
+  const colorsA: ByteRgb[] = new Array(groupCount + 1)
+  const colorsB: ByteRgb[] = new Array(groupCount + 1)
+  const breathA: number[] = new Array(groupCount + 1)
+  const breathB: number[] = new Array(groupCount + 1)
+  for (let i = 1; i <= groupCount; i++) {
+    const set = (i - 1) % 3
+    const first = set * 102
+    const second = first + 51
+    colorsA[i] = paletteColorBytes(palette, first)
+    colorsB[i] = paletteColorBytes(palette, second)
+    phases[i] = (i * 0.12) % 1
+    const a = mod(now + phases[i], 1)
+    const b = mod(a + 0.5, 1)
+    const wa = sin8(Math.floor(a * 255)) / 255
+    const wb = sin8(Math.floor(b * 255)) / 255
+    breathA[i] = wa * wa
+    breathB[i] = wb * wb
+  }
+  const peakLimit = 0.90
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const group = Math.min(groupCount, Math.floor(index / 2) + 1)
+    const even = index % 2 === 0
+    const breath = even ? breathA[group] : breathB[group]
+    const packed = even ? colorsA[group] : colorsB[group]
+    const gain = Math.max(0, Math.min(peakLimit, 0.3 + 0.7 * breath))
+    colors[index] = byteRgb(
+      Math.floor(packed[0] * gain),
+      Math.floor(packed[1] * gain),
+      Math.floor(packed[2] * gain),
+    )
+  }
+  return colors
+}
+
+export function candyFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Candy LScript (40 ms frames, defaults: speed 128, intensity 128, white fg).
+  const { frameMs } = frameClock(elapsedMs, CANDY_FRAME_MS)
+  const timeBase = (frameMs * 128) / 5000
+  const scale = 128 / 4
+  const center = (ZONE_COUNT - 1) / 2
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const offset = (index - center) * scale
+    const waveIn = mod(offset - timeBase, 256)
+    const waveOut = mod((center - index) * scale - timeBase, 256)
+    const s1 = sin8(waveIn)
+    const s2 = sin8(waveOut)
+    const [pr, pg, pb] = paletteColorBytes(RED_GREEN_BLUE_PALETTE, Math.floor((index * 256) / ZONE_COUNT))
+    const [r1, g1, b1] = blendRgb(255, 255, 255, pr, pg, pb, s1)
+    const [r2, g2, b2] = blendRgb(255, 255, 255, pr, pg, pb, s2)
+    const [rf, gf, bf] = blendRgb(r1, g1, b1, r2, g2, b2, 127)
+    colors[index] = byteRgb(rf, gf, bf)
+  }
+  return colors
+}
+
+export function twilightFrame(): RGB[] {
+  // Direct port of the AiDot Twilight LScript (1000 ms frames): top zones only.
+  const colors: RGB[] = Array.from({ length: ZONE_COUNT }, () => [0, 0, 0] as RGB)
+  colors[48] = byteRgb(255, 98, 0)
+  colors[49] = byteRgb(255, 98, 0)
+  return colors
+}
+
+export function skyFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Sky LScript (40 ms frames, wind 85, 18 s cycle).
+  const { frameMs } = frameClock(elapsedMs, SKY_FRAME_MS)
+  const windSpeed = (85 / 100) * 3.5
+  const tw = (mod(frameMs, 18000) / 18000) * windSpeed
+  const skyHue = 0.60
+  const topCount = 2
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let i = 0; i < ZONE_COUNT; i++) {
+    if (i < topCount) {
+      const barPos = mod(i / topCount + tw * 0.45, 1)
+      colors[i] = hsvToRgb(skyHue, 0.75, 0.70 + wave01(barPos) * 0.15)
+    } else {
+      const gridIndex = i - topCount
+      const x = gridIndex % 8
+      const y = Math.floor(gridIndex / 8)
+      const nx = x / 7
+      const ny = y / 5
+      const pos1 = mod(nx + tw + ny * 0.18, 1)
+      const pos2 = mod(nx * 0.65 - tw * 0.65 + ny * 0.32 + 0.23, 1)
+      const cloud = triangle01(pos1) * 0.65 + wave01(pos2) * 0.35 + ny * 0.10
+      if (cloud < 0.43) {
+        colors[i] = hsvToRgb(skyHue, 0.88, 0.62)
+      } else if (cloud > 0.64) {
+        colors[i] = hsvToRgb(skyHue, 0.0, 0.95)
+      } else {
+        const k = (cloud - 0.43) / 0.21
+        colors[i] = hsvToRgb(skyHue, (1 - k) * 0.88, (1 - k) * 0.62 + k * 0.95)
+      }
+    }
+  }
+  return colors
+}
+
+export function surroundFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Surround LScript (24 ms frames, speed 200).
+  const { frameMs } = frameClock(elapsedMs, SURROUND_FRAME_MS)
+  const t1Cycle = Math.floor((65536 * 1 * 5) / 200)
+  const t2Cycle = Math.floor((65536 * 2 * 5) / 200)
+  const t1 = mod(frameMs, t1Cycle) / t1Cycle
+  const t2 = mod(frameMs, t2Cycle) / t2Cycle
+  const legs = 10
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    let h = index / ZONE_COUNT + wave01(t1)
+    h = h + mod(((index / ZONE_COUNT + t2) * legs) / 2, 0.5)
+    let v = wave01(h + t2)
+    v = v * v
+    colors[index] = hsvToRgb(h, 1, clamp(v))
+  }
+  return colors
+}
+
+export function offsetFlowFrame(elapsedMs: number, palette: [number, ByteRgb][]): RGB[] {
+  // Shared by Cotton and Aurae (60 ms frames, speed 56, intensity 98).
+  const { frameIndex } = frameClock(elapsedMs, COTTON_FRAME_MS)
+  const speed = Math.floor(1 + (56 / 255) * (10 - 1))
+  const intensity = 98 / 255
+  const density = 0.5 + intensity * intensity * 49.5
+  const t = (frameIndex * speed) % 256
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const offset = mod(Math.floor(index * density + t), 256)
+    colors[index] = paletteRgb(palette, offset)
+  }
+  return colors
+}
+
+export function flowShiftFrame(elapsedMs: number, palette: [number, ByteRgb][]): RGB[] {
+  // Shared by Oblique, Current, Spin and Glimmer (60 ms frames, speed 94, intensity 47).
+  const { frameMs } = frameClock(elapsedMs, FLOW_SHIFT_FRAME_MS)
+  const speed = 5000 - Math.floor((94 * 4950) / 255)
+  const density = Math.floor(1 + (47 / 255) * (50 - 1))
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const t = mod(Math.floor((frameMs * 1000) / speed + index * density), 256)
+    colors[index] = paletteRgb(palette, t)
+  }
+  return colors
+}
+
+export function driftFrame(elapsedMs: number, palette: [number, ByteRgb][]): RGB[] {
+  // Shared by Drift and Wick (40 ms frames).
+  const { frameIndex, frameMs } = frameClock(elapsedMs, DRIFT_FRAME_MS)
+  const offset = (frameIndex + 1) % 256
+  const t = frameMs / 1000
+  const wave1 = Math.sin(t * 0.2) * 64
+  const wave2 = Math.sin(t * 0.3) * 64
+  const wave3 = (Math.sin(t * 0.15) + 1) * 40
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const i = (index + offset) % ZONE_COUNT
+    let idx = (Math.cos(((i * 15 + wave1) * Math.PI) / 128) + Math.sin(((i * 23 + wave2) * Math.PI) / 128)) * 127
+    idx = Math.max(0, Math.min(255, idx + 128))
+    const lum = idx > wave3 ? idx - wave3 : 0
+    const [r, g, b] = paletteColorBytes(palette, Math.floor(idx))
+    colors[index] = byteRgb(
+      Math.floor((r * lum) / 255 + 0.5),
+      Math.floor((g * lum) / 255 + 0.5),
+      Math.floor((b * lum) / 255 + 0.5),
+    )
+  }
+  return colors
+}
+
+export function luminaFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Lumina LScript (24 ms frames, speed 255, mode 0).
+  const { frameMs } = frameClock(elapsedMs, LUMINA_FRAME_MS)
+  const duration = 30000 - Math.floor((255 * 23000) / 255)
+  const baseZ = Math.floor((mod(frameMs, duration) / duration) * 255)
+  const step = LUMINA_PALETTE.length / ZONE_COUNT
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const z = mod(baseZ + Math.floor(step * index) * 255, 256)
+    colors[index] = paletteRgb(LUMINA_PALETTE, z)
+  }
+  return colors
+}
+
+function surgeStripeColor(position: number): RGB {
+  const stripeWidth = 15
+  const borderWidth = 2
+  const colorCount = SURGE_PALETTE.length
+  const totalSegment = stripeWidth + borderWidth
+  const normalizedPos = mod(position, colorCount * totalSegment)
+  const segmentIndex = Math.floor(normalizedPos / totalSegment)
+  const posInSegment = normalizedPos % totalSegment
+  if (posInSegment >= stripeWidth) return [1, 1, 1]
+  const colorZ = Math.floor(((segmentIndex % colorCount) * 255) / Math.max(1, colorCount - 1))
+  const base = paletteColorBytes(SURGE_PALETTE, colorZ)
+  const posInStripe = posInSegment / stripeWidth
+  const edgeWidth = 0.2
+  let brightness: number
+  if (posInStripe < edgeWidth) {
+    brightness = 0.3 + (posInStripe / edgeWidth) * 0.7
+  } else if (posInStripe > 1 - edgeWidth) {
+    const t = (posInStripe - (1 - edgeWidth)) / edgeWidth
+    brightness = 1.0 - t * 0.7
+  } else {
+    const centerPos = (posInStripe - edgeWidth) / (1 - 2 * edgeWidth)
+    brightness = 0.9 + 0.3 * Math.sin(centerPos * Math.PI)
+  }
+  brightness = Math.max(0.2, Math.min(1.3, brightness))
+  return byteRgb(
+    Math.min(255, Math.floor(base[0] * brightness)),
+    Math.min(255, Math.floor(base[1] * brightness)),
+    Math.min(255, Math.floor(base[2] * brightness)),
+  )
+}
+
+export function surgeFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Surge LScript (100 ms frames, speed 128).
+  const { frameIndex } = frameClock(elapsedMs, SURGE_FRAME_MS)
+  const totalWidth = (15 + 2) * SURGE_PALETTE.length
+  const offset = mod(-(frameIndex + 1), totalWidth)
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const y = index % GRID_ROWS
+    const x = Math.floor(index / GRID_ROWS)
+    colors[index] = surgeStripeColor(x + y - offset)
+  }
+  return colors
+}
+
+export function diagonalStripeFrame(elapsedMs: number, palette: [number, ByteRgb][]): RGB[] {
+  // Shared by Spiral and Glowtide (40 ms frames, speed 128).
+  const { frameIndex } = frameClock(elapsedMs, SPIRAL_FRAME_MS)
+  const stripeWidth = 4
+  const colorCount = palette.length
+  const stripeColors: RGB[] = []
+  for (let i = 0; i < colorCount; i++) {
+    const z = Math.floor((i * 255) / (colorCount - 1))
+    stripeColors.push(paletteRgb(palette, z))
+  }
+  const speedStep = 0.05 + (128 / 128) * 0.15
+  const total = colorCount * stripeWidth
+  const offset = mod(-(frameIndex + 1) * speedStep, total)
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const y = index % GRID_ROWS
+    const x = Math.floor(index / GRID_ROWS)
+    const value = mod(x - y - offset, total)
+    const colorIndex = mod(Math.floor(value / stripeWidth), colorCount)
+    colors[index] = stripeColors[colorIndex] ?? [0, 0, 0]
+  }
+  return colors
+}
+
+export function flickFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Flick LScript (50 ms frames, fade 64).
+  const { frameMs } = frameClock(elapsedMs, FLICK_FRAME_MS)
+  const t = mod((frameMs * 8) / (256 - 64), 256)
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const x = Math.floor(index / GRID_ROWS)
+    const y = index % GRID_ROWS
+    const v1 = sin8(mod(x * 30 + t, 256))
+    const v2 = sin8(mod(y * 30 + t, 256))
+    const dx = Math.abs(x + v2 / 32 - GRID_COLS / 2)
+    const dy = Math.abs(y + v1 / 32 - GRID_ROWS / 2)
+    if (Math.abs(dx - dy) < 1.5 || Math.abs(GRID_COLS - dx - dy) < 1.5) {
+      colors[index] = paletteRgb(FLICK_PALETTE, v1)
+    } else {
+      colors[index] = [0, 0, 0]
+    }
+  }
+  return colors
+}
+
+export class PairFlameSim {
+  private readonly w = GRID_COLS
+  private readonly h = GRID_ROWS
+  private readonly intensity: number
+  private readonly boost: number
+  private readonly ignition: number
+  private readonly maxcool: number
+  private readonly duration: number
+  private readonly transitionDuration: number
+  private readonly totalPixelsHeight: number
+  private readonly displaySmoothingPercent: number
+  private readonly heat: Uint32Array
+  private readonly colorTable: RGB[]
+  private lastIt = 0
+  private transitionStart = 0
+  private blendPts = 0
+  private blend = 0
+
+  constructor(c1: ByteRgb, c2: ByteRgb) {
+    // Shared by the 13 two-colour pair presets: intensity 2, speed 25, offset 5, 30 ms frames.
+    this.intensity = 50
+    this.boost = Math.floor(this.intensity / 8)
+    this.totalPixelsHeight = this.h + 5
+    this.ignition = Math.max(3, Math.floor(this.totalPixelsHeight / 10) & 0xFF)
+    this.maxcool = Math.floor((((20 + (255 - this.intensity) / 3) * 16) / this.totalPixelsHeight) + 2)
+    const rawSpeed = 25 * 1.8
+    const normalizedSpeed = Math.floor(21 + ((rawSpeed - 1) / 50) * (100 - 21))
+    this.duration = Math.max(1, 256 - normalizedSpeed)
+    this.transitionDuration = Math.max(24, this.duration)
+    this.displaySmoothingPercent = 40 + Math.floor(((50 - 25) * (100 - 40)) / (50 - 1))
+    this.heat = new Uint32Array(this.w * this.totalPixelsHeight + 1)
+    this.colorTable = new Array(241)
+    const gradient = (first: number, last: number, origin: number, span: number, a: ByteRgb, b: ByteRgb) => {
+      const dr = b[0] - a[0]
+      const dg = b[1] - a[1]
+      const db = b[2] - a[2]
+      for (let i = first; i <= last; i++) {
+        const s = (i - origin) / span
+        this.colorTable[i] = [
+          Math.floor(a[0] + dr * s) / 255,
+          Math.floor(a[1] + dg * s) / 255,
+          Math.floor(a[2] + db * s) / 255,
+        ]
+      }
+    }
+    const base: ByteRgb = [Math.floor((c2[0] + 1) / 2), Math.floor((c2[1] + 1) / 2), Math.floor((c2[2] + 1) / 2)]
+    gradient(0, 24, 0, 25, [0, 0, 0], c1)
+    gradient(25, 129, 25, 105, c1, base)
+    gradient(130, 240, 130, 110, base, c2)
+  }
+
+  private displayBlend(pts: number) {
+    if (pts !== this.blendPts) {
+      const elapsed = Math.min(Math.max(0, pts - this.transitionStart), this.transitionDuration)
+      this.blend = Math.floor((elapsed * 256) / this.transitionDuration)
+      this.blendPts = pts
+    }
+    return this.blend
+  }
+
+  private displayTemperature(packed: number, blend: number) {
+    const from = packed & 0xFFFF
+    const to = (packed >>> 8) & 0xFF00
+    return Math.floor((from * (256 - blend) + to * blend) / 256)
+  }
+
+  tick(ptsMs: number): RGB[] {
+    const it = Math.floor(ptsMs / this.duration)
+    const changing = it !== this.lastIt
+    const cooling = changing ? this.maxcool : 4
+    for (let x = 1; x <= this.w; x++) {
+      const column = (x - 1) * this.totalPixelsHeight
+      for (let i = 0; i < this.totalPixelsHeight; i++) {
+        const cool = randInt(1, cooling) - 1
+        let minTemp = 0
+        if (i < this.ignition) minTemp = Math.floor((this.ignition - i) / 4) + 190
+        const index = column + i + 1
+        const packed = this.heat[index]
+        const temp = Math.max((packed >>> 24) - cool, minTemp)
+        this.heat[index] = ((packed & 0xFFFFFF) | (temp << 24)) >>> 0
+      }
+      if (changing) {
+        for (let k = this.totalPixelsHeight; k >= 3; k--) {
+          const index = column + k
+          const prev1 = this.heat[index - 1] >>> 24
+          const prev2 = this.heat[index - 2] >>> 24
+          const temp = Math.floor((prev1 + (prev2 << 1)) / 3)
+          this.heat[index] = ((this.heat[index] & 0xFFFFFF) | (temp << 24)) >>> 0
+        }
+        if (randInt(0, 255) <= this.intensity) {
+          const y = randInt(1, this.ignition)
+          const bst = Math.floor(((17 + this.boost) * (this.ignition - y / 2)) / this.ignition)
+          const spark = randInt(96 + 2 * bst, 207 + bst)
+          if (y <= this.totalPixelsHeight) {
+            const index = column + y
+            const packed = this.heat[index]
+            const temp = Math.min((packed >>> 24) + spark, 255)
+            this.heat[index] = ((packed & 0xFFFFFF) | (temp << 24)) >>> 0
+          }
+        }
+      }
+    }
+    if (this.displaySmoothingPercent > 0 && changing) {
+      const weight = this.displayBlend(ptsMs)
+      for (let bottom = this.totalPixelsHeight; bottom <= this.w * this.totalPixelsHeight; bottom += this.totalPixelsHeight) {
+        for (let index = bottom - this.h + 1; index <= bottom; index++) {
+          const packed = this.heat[index]
+          const target = (packed & 0xFF000000) >>> 0
+          this.heat[index] = (target | (target >>> 8) | this.displayTemperature(packed, weight)) >>> 0
+        }
+      }
+      this.transitionStart = ptsMs
+      this.blend = 0
+    }
+    this.lastIt = it
+    return this.render(ptsMs)
+  }
+
+  private render(ptsMs: number): RGB[] {
+    const colors: RGB[] = new Array(ZONE_COUNT)
+    for (let index = 0; index < ZONE_COUNT; index++) {
+      const y = index % this.h
+      const heatIndex = (Math.floor(index / this.h) + 1) * this.totalPixelsHeight - y
+      const packed = heatIndex >= 1 && heatIndex < this.heat.length ? this.heat[heatIndex] : 0
+      let temp = (packed >>> 24) * 256
+      if (this.displaySmoothingPercent > 0) {
+        const smoothed = this.displayTemperature(packed, this.displayBlend(ptsMs))
+        temp = temp + Math.floor(((smoothed - temp) * this.displaySmoothingPercent) / 100)
+      }
+      const weight = Math.floor((Math.max(0, 2 * (y + 1) - this.h) * 256) / this.h)
+      const baseTemp = 185 * 256 + Math.floor(((temp - 128 * 256) * 90) / 128)
+      temp = temp + Math.floor(((baseTemp - temp) * weight) / 256)
+      let z = Math.min(Math.floor(temp / 256), 240)
+      if (y === this.h - 1) z = Math.max(z, 130)
+      colors[index] = this.colorTable[z] ?? [0, 0, 0]
+    }
+    return colors
+  }
 }
 
 export class MeteorShowerSim {
@@ -3591,6 +4374,7 @@ export default function LightPreview3D(props: Props) {
     let christmasDanceSim: ChristmasDanceSim | null = null
     let valentineVelvetSim: ValentineVelvetSim | null = null
     let valentineBerrySim: ValentineBerrySim | null = null
+    let pairFlameSim: PairFlameSim | null = null
     let scriptMs = 0
     let scriptAccumulator = 0
     let scriptColors: RGB[] | null = null
@@ -3680,6 +4464,8 @@ export default function LightPreview3D(props: Props) {
         christmasDanceSim = effectScriptKind === 'christmas-dance' ? new ChristmasDanceSim() : null
         valentineVelvetSim = effectScriptKind === 'valentine-velvet' ? new ValentineVelvetSim() : null
         valentineBerrySim = effectScriptKind === 'valentine-berry' ? new ValentineBerrySim() : null
+        const pairColors = effectScriptKind ? PAIR_FLAME_PALETTES[effectScriptKind] : undefined
+        pairFlameSim = pairColors ? new PairFlameSim(pairColors[0], pairColors[1]) : null
         scriptMs = 0
         scriptAccumulator = 0
         scriptColors = null
@@ -3871,12 +4657,109 @@ export default function LightPreview3D(props: Props) {
         } else if (effectScriptKind === 'grinch') {
           fireflyFrameCurrent = null
           colors = grinchFrame(elapsedMs)
+        } else if (effectScriptKind === 'super-bowl') {
+          fireflyFrameCurrent = null
+          colors = superBowlFrame(elapsedMs)
+        } else if (effectScriptKind === 'independence-leap') {
+          fireflyFrameCurrent = null
+          colors = independenceLeapFrame(elapsedMs)
+        } else if (effectScriptKind === 'easter-jump') {
+          fireflyFrameCurrent = null
+          colors = jumpFlashFrame(elapsedMs, 73, EASTER_JUMP_PALETTE)
+        } else if (effectScriptKind === 'summer') {
+          fireflyFrameCurrent = null
+          colors = jumpFlashFrame(elapsedMs, 44, SUMMER_PALETTE)
+        } else if (effectScriptKind === 'bloom') {
+          fireflyFrameCurrent = null
+          colors = jumpFlashFrame(elapsedMs, 60, BLOOM_PALETTE)
+        } else if (effectScriptKind === 'new-year-cheer') {
+          fireflyFrameCurrent = null
+          colors = jumpFlashFrame(elapsedMs, 128, RED_PRESET_PALETTE)
+        } else if (effectScriptKind === 'st-patricks-day') {
+          fireflyFrameCurrent = null
+          colors = jumpFlashFrame(elapsedMs, 128, ST_PATRICKS_PALETTE)
+        } else if (effectScriptKind === 'candy') {
+          fireflyFrameCurrent = null
+          colors = candyFrame(elapsedMs)
+        } else if (effectScriptKind === 'twilight') {
+          fireflyFrameCurrent = null
+          colors = twilightFrame()
+        } else if (effectScriptKind === 'sky') {
+          fireflyFrameCurrent = null
+          colors = skyFrame(elapsedMs)
+        } else if (effectScriptKind === 'surround') {
+          fireflyFrameCurrent = null
+          colors = surroundFrame(elapsedMs)
+        } else if (effectScriptKind === 'cotton') {
+          fireflyFrameCurrent = null
+          colors = offsetFlowFrame(elapsedMs, COTTON_PALETTE)
+        } else if (effectScriptKind === 'aurae') {
+          fireflyFrameCurrent = null
+          colors = offsetFlowFrame(elapsedMs, AURAE_PALETTE)
+        } else if (effectScriptKind === 'oblique') {
+          fireflyFrameCurrent = null
+          colors = flowShiftFrame(elapsedMs, OBLIQUE_PALETTE)
+        } else if (effectScriptKind === 'current') {
+          fireflyFrameCurrent = null
+          colors = flowShiftFrame(elapsedMs, CURRENT_PALETTE)
+        } else if (effectScriptKind === 'spin') {
+          fireflyFrameCurrent = null
+          colors = flowShiftFrame(elapsedMs, SPIN_PALETTE)
+        } else if (effectScriptKind === 'glimmer') {
+          fireflyFrameCurrent = null
+          colors = flowShiftFrame(elapsedMs, GLIMMER_PALETTE)
+        } else if (effectScriptKind === 'drift') {
+          fireflyFrameCurrent = null
+          colors = driftFrame(elapsedMs, DRIFT_PALETTE)
+        } else if (effectScriptKind === 'wip') {
+          fireflyFrameCurrent = null
+          colors = wipFrame(elapsedMs)
+        } else if (effectScriptKind === 'lumina') {
+          fireflyFrameCurrent = null
+          colors = luminaFrame(elapsedMs)
+        } else if (effectScriptKind === 'surge') {
+          fireflyFrameCurrent = null
+          colors = surgeFrame(elapsedMs)
+        } else if (effectScriptKind === 'spiral') {
+          fireflyFrameCurrent = null
+          colors = diagonalStripeFrame(elapsedMs, SPIRAL_PALETTE)
+        } else if (effectScriptKind === 'cherry') {
+          fireflyFrameCurrent = null
+          colors = cherryFrame(elapsedMs)
+        } else if (effectScriptKind === 'glowtide') {
+          fireflyFrameCurrent = null
+          colors = diagonalStripeFrame(elapsedMs, GLOWTIDE_PALETTE)
+        } else if (effectScriptKind === 'flick') {
+          fireflyFrameCurrent = null
+          colors = flickFrame(elapsedMs)
+        } else if (effectScriptKind === 'kindle') {
+          fireflyFrameCurrent = null
+          colors = kindleFrame(elapsedMs)
+        } else if (effectScriptKind === 'wick') {
+          fireflyFrameCurrent = null
+          colors = driftFrame(elapsedMs, WICK_PALETTE)
         } else if (effectScriptKind === 'color-preset') {
           fireflyFrameCurrent = null
           colors = colorPresetFrame(effectName)
         } else {
           fireflyFrameCurrent = null
-          if (effectScriptKind === 'halloween-pumpkin' && pumpkinSim) {
+          if (pairFlameSim) {
+            if (!scriptColors) {
+              scriptMs = 0
+              scriptColors = pairFlameSim.tick(0)
+              scriptAccumulator = 0
+            } else {
+              scriptAccumulator += dt * 1000
+              let steps = 0
+              while (scriptAccumulator >= PAIR_FRAME_MS && steps < 4) {
+                scriptAccumulator -= PAIR_FRAME_MS
+                scriptMs += PAIR_FRAME_MS
+                scriptColors = pairFlameSim.tick(scriptMs)
+                steps++
+              }
+              if (steps === 4) scriptAccumulator = 0
+            }
+          } else if (effectScriptKind === 'halloween-pumpkin' && pumpkinSim) {
             if (!scriptColors) {
               scriptColors = pumpkinSim.tick()
               scriptAccumulator = 0
@@ -4174,6 +5057,7 @@ export default function LightPreview3D(props: Props) {
         christmasDanceSim = null
         valentineVelvetSim = null
         valentineBerrySim = null
+        pairFlameSim = null
         scriptColors = null
         topCap.visible = false
       }
