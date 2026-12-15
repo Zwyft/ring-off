@@ -199,6 +199,11 @@ def _atomic_write(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
+def _sessions_path() -> Path:
+    """Session store next to settings.json, or SESSIONS_FILE when set."""
+    return Path(os.getenv("SESSIONS_FILE", str(SETTINGS_FILE.parent / "sessions.json")))
+
+
 def save_settings(data: dict) -> None:
     global _settings_cache, _settings_mtime
     _atomic_write(SETTINGS_FILE, json.dumps(data, indent=2))
@@ -938,6 +943,7 @@ async def lifespan(app: FastAPI):
     adopt_existing_install()
     load_events()
     load_snapshots()
+    load_sessions()
     app.state.mqtt = setup_mqtt()
     await lights.start()
     yield
@@ -1036,18 +1042,54 @@ LOGIN_MAX_TRIES  = 10           # failures per window before locking out
 PENDING_AUTH_TTL = 300          # a 2FA session holds the password in memory
 
 
-def _prune_sessions() -> None:
+def _session_key(token: str) -> str:
+    """Store only a hash, so the file cannot be used as a login token."""
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _prune_sessions() -> bool:
     now = time.time()
-    for token, expiry in list(app_sessions.items()):
-        if expiry <= now:
-            del app_sessions[token]
+    expired = [key for key, expiry in app_sessions.items() if expiry <= now]
+    for key in expired:
+        del app_sessions[key]
+    return bool(expired)
+
+
+def load_sessions() -> None:
+    """Restore sessions after a restart, so open tabs stay signed in."""
+    try:
+        stored = json.loads(_sessions_path().read_text())
+    except Exception:
+        return
+    if not isinstance(stored, dict):
+        return
+    now = time.time()
+    app_sessions.clear()
+    for key, expiry in stored.items():
+        if isinstance(key, str) and isinstance(expiry, (int, float)) and expiry > now:
+            app_sessions[key] = float(expiry)
+    if app_sessions:
+        print(f"Restored {len(app_sessions)} sessions")
+
+
+def save_sessions() -> None:
+    try:
+        path = _sessions_path()
+        _atomic_write(path, json.dumps(app_sessions))
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
+    except Exception as e:
+        print(f"Could not persist sessions: {e}")
 
 
 def session_is_valid(token: str) -> bool:
     if not token:
         return False
-    _prune_sessions()
-    return token in app_sessions
+    if _prune_sessions():
+        save_sessions()
+    return _session_key(token) in app_sessions
 
 
 def _login_blocked(client: str) -> bool:
@@ -1105,8 +1147,9 @@ async def app_login(req: AppLoginRequest, request: Request, response: Response):
 
     _login_attempts.pop(client, None)
     token = secrets.token_urlsafe(32)
-    app_sessions[token] = time.time() + SESSION_TTL
+    app_sessions[_session_key(token)] = time.time() + SESSION_TTL
     _prune_sessions()
+    save_sessions()
     response.set_cookie(
         "ring_session", token,
         httponly=True, samesite="lax",
@@ -1117,7 +1160,8 @@ async def app_login(req: AppLoginRequest, request: Request, response: Response):
 
 @app.post("/api/app/logout")
 async def app_logout(request: Request, response: Response):
-    app_sessions.pop(request.cookies.get("ring_session", ""), None)
+    app_sessions.pop(_session_key(request.cookies.get("ring_session", "")), None)
+    save_sessions()
     response.delete_cookie("ring_session")
     return {"success": True}
 
@@ -1141,6 +1185,7 @@ async def set_password(req: SetPasswordRequest):
 
     # Any other browser holding a session is now stale.
     app_sessions.clear()
+    save_sessions()
     return {"success": True}
 
 # ── Baseus cameras ─────────────────────────────────────────────────────────────
@@ -2095,7 +2140,7 @@ class RtspHold:
 @app.websocket("/ws/video")
 async def video_proxy(websocket: WebSocket, src: str):
     if not request_is_authorized(websocket.cookies):
-        await websocket.close(code=1008)
+        await websocket.close(code=1008, reason="Not authenticated")
         return
     await websocket.accept()
     host_header = (websocket.headers.get("x-forwarded-host", "").split(",")[0]
@@ -2193,7 +2238,7 @@ async def video_proxy(websocket: WebSocket, src: str):
 @app.websocket("/ws/events")
 async def events_ws(websocket: WebSocket):
     if not request_is_authorized(websocket.cookies):
-        await websocket.close(code=1008)
+        await websocket.close(code=1008, reason="Not authenticated")
         return
     await websocket.accept()
     ws_clients.add(websocket)

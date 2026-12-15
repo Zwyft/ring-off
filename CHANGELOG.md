@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Live updates stopped after a restart** — app sessions lived only in memory, so every container restart invalidated open tabs. `/ws/events` then refused the old cookie with 403 and the tab retried forever. Sessions are now stored next to `settings.json` as hashes and restored on start. The dashboard shows *Reconnecting…* with a retry button, and *Session expired* with a sign-in button instead of retrying a refused session.
+
 ## [1.4.2] - 2026-11-16
 
 ### Upgrading

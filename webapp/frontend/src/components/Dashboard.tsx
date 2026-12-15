@@ -55,7 +55,7 @@ export default function Dashboard() {
   }
   const toastTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
 
-  const { events, deviceStates, connected, lights } = useEvents((ev) => {
+  const { events, deviceStates, connectionState, lights, retry } = useEvents((ev) => {
     const camera = cameras.find(c => c.id === ev.device_id || c.stream === ev.device_id || c.device_id === ev.device_id)
     const toast: Toast = { id: ev.id, event: ev, camera }
     setToasts(t => [toast, ...t].slice(0, 5))
@@ -98,11 +98,16 @@ export default function Dashboard() {
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground mr-2">
-            {connected
-              ? <><Wifi className="h-3.5 w-3.5 text-emerald-400" /><span className="text-emerald-400">Live</span></>
-              : <><WifiOff className="h-3.5 w-3.5" /><span>Offline</span></>
-            }
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground mr-2" aria-live="polite">
+            {connectionState === 'live' ? (
+              <><Wifi className="h-3.5 w-3.5 text-emerald-400" /><span className="text-emerald-400">Live</span></>
+            ) : connectionState === 'unauthorized' ? (
+              <><WifiOff className="h-3.5 w-3.5 text-destructive" /><span className="text-destructive">Session expired</span></>
+            ) : connectionState === 'connecting' ? (
+              <><Loader2 className="h-3.5 w-3.5 animate-spin" /><span>Connecting…</span></>
+            ) : (
+              <><WifiOff className="h-3.5 w-3.5 text-amber-400" /><span className="text-amber-400">Reconnecting…</span></>
+            )}
           </div>
           <Button size="icon" variant="ghost" className="h-8 w-8" onClick={loadCameras} title="Refresh cameras">
             <RefreshCw className="h-4 w-4" />
@@ -112,6 +117,33 @@ export default function Dashboard() {
           </Button>
         </div>
       </header>
+
+      {connectionState !== 'live' && connectionState !== 'connecting' && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`flex shrink-0 items-center justify-between gap-3 border-b px-4 py-2 text-xs lg:px-6 ${
+            connectionState === 'unauthorized'
+              ? 'border-destructive/30 bg-destructive/10 text-destructive'
+              : 'border-amber-500/30 bg-amber-500/10 text-amber-200'
+          }`}
+        >
+          <span>
+            {connectionState === 'unauthorized'
+              ? 'Your session expired. Live events and device state are paused.'
+              : 'Live updates paused. Reconnecting…'}
+          </span>
+          {connectionState === 'unauthorized' ? (
+            <Button size="sm" variant="secondary" className="h-7 text-xs" onClick={() => location.reload()}>
+              Sign in again
+            </Button>
+          ) : (
+            <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={retry}>
+              Retry now
+            </Button>
+          )}
+        </div>
+      )}
 
       {/* Main layout */}
       <div className="flex flex-1 overflow-hidden">

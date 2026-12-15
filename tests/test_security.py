@@ -25,6 +25,7 @@ def test_websockets_are_refused_without_a_session(app, path):
         with client(app).websocket_connect(path) as ws:
             ws.receive_json()
     assert exc.value.code == 1008
+    assert exc.value.reason == "Not authenticated"
 
 
 def test_events_websocket_works_with_a_session(app):
@@ -33,6 +34,45 @@ def test_events_websocket_works_with_a_session(app):
     session.post("/api/app/login", json={"password": "hunter2"})
     with session.websocket_connect("/ws/events") as ws:
         assert ws.receive_json()["type"] == "history"
+
+
+def test_a_session_survives_a_restart(app):
+    """The session store is on disk, so a container restart keeps open tabs live."""
+    lock(app)
+    session = client(app)
+    session.post("/api/app/login", json={"password": "hunter2"})
+    token = session.cookies.get("ring_session")
+    assert token
+
+    app.app_sessions.clear()
+    app.load_sessions()
+
+    assert app.session_is_valid(token)
+
+
+def test_the_session_file_stores_only_a_hash(app):
+    lock(app)
+    session = client(app)
+    session.post("/api/app/login", json={"password": "hunter2"})
+    token = session.cookies.get("ring_session")
+
+    stored = json.loads(app._sessions_path().read_text())
+    assert token not in stored
+    assert app._session_key(token) in stored
+
+
+def test_expired_sessions_are_not_restored(app):
+    lock(app)
+    session = client(app)
+    session.post("/api/app/login", json={"password": "hunter2"})
+    token = session.cookies.get("ring_session")
+    app.app_sessions[app._session_key(token)] = app.time.time() - 1
+    app.save_sessions()
+
+    app.app_sessions.clear()
+    app.load_sessions()
+
+    assert app.app_sessions == {}
 
 
 def test_events_websocket_is_open_without_a_password(app):
