@@ -80,10 +80,14 @@ function fireflyFrame(elapsedMs: number) {
 }
 
 type ByteRgb = [number, number, number]
-type ScriptEffectKind = 'firefly' | 'heart' | 'smile' | 'campfire' | 'coals'
+type ScriptEffectKind = 'firefly' | 'heart' | 'smile' | 'campfire' | 'coals' | 'rainbow-spin' | 'icefire' | 'lava'
 
 const COALS_FRAME_MS = 24
 const CAMPFIRE_FRAME_MS = 24
+const RAINBOW_SPIN_FRAME_MS = 24
+const RAINBOW_SPIN_SPEED = 255
+const LAVA_FRAME_MS = 40
+const LAVA_INDEX_MAP = [2, 1, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 11, 10, 9, 8, 7, 6, 5, 4, 2]
 
 const CAMPFIRE_PALETTE: [number, ByteRgb][] = [
   [0, [0, 0, 0]],
@@ -109,6 +113,12 @@ const COALS_PALETTE: [number, ByteRgb][] = [
   [255, [255, 32, 0]],
 ]
 
+const ICEFIRE_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 247, 247]],
+  [127, [255, 247, 247]],
+  [255, [0, 123, 255]],
+]
+
 function scriptEffectKindFor(name: string): ScriptEffectKind | null {
   switch (name.trim().toLowerCase()) {
     case 'firefly': return 'firefly'
@@ -116,6 +126,9 @@ function scriptEffectKindFor(name: string): ScriptEffectKind | null {
     case 'smile': return 'smile'
     case 'campfire': return 'campfire'
     case 'coals': return 'coals'
+    case 'rainbow spin': return 'rainbow-spin'
+    case 'icefire': return 'icefire'
+    case 'lava': return 'lava'
     default: return null
   }
 }
@@ -172,6 +185,100 @@ export function pixelArtFrame(kind: 'heart' | 'smile', elapsedMs: number): RGB[]
     colors[index] = isShape ? foreground : background
   }
   return colors
+}
+
+function hsvToRgb(h: number, s: number, v: number): RGB {
+  const hue = ((((h % 1) + 1) % 1) * 6)
+  const c = v * s
+  const x = c * (1 - Math.abs((hue % 2) - 1))
+  const m = v - c
+  let r = 0
+  let g = 0
+  let b = 0
+  if (hue < 1) { r = c; g = x }
+  else if (hue < 2) { r = x; g = c }
+  else if (hue < 3) { g = c; b = x }
+  else if (hue < 4) { g = x; b = c }
+  else if (hue < 5) { r = x; b = c }
+  else { r = c; b = x }
+  return [r + m, g + m, b + m]
+}
+
+export function rainbowSpinFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Rainbow Spin LScript (speed 255, 24 ms frames).
+  const period = Math.max(1, RAINBOW_SPIN_SPEED * 4)
+  const frameMs = Math.floor(elapsedMs / RAINBOW_SPIN_FRAME_MS) * RAINBOW_SPIN_FRAME_MS
+  const time = ((((frameMs % period) + period) % period) / period)
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const hue = ((((time + index / ZONE_COUNT) % 1) + 1) % 1)
+    colors[index] = hsvToRgb(hue, 1, 1)
+  }
+  return colors
+}
+
+function smoother01(x: number) {
+  const v = clamp(x, 0, 1)
+  return v * v * v * (v * (v * 6 - 15) + 10)
+}
+
+function easeCosCycle(p: number) {
+  return 0.5 - 0.5 * Math.cos(2 * Math.PI * clamp(p, 0, 1))
+}
+
+export class LavaSim {
+  private twinkleSpeed: number
+  private prevW: (number | undefined)[] = new Array(ZONE_COUNT).fill(undefined)
+  private prevV: (number | undefined)[] = new Array(ZONE_COUNT).fill(undefined)
+
+  constructor(twinkleSpeedParam = 50) {
+    // AiDot Lava default twinkleSpeed = 50, 40 ms frames.
+    this.twinkleSpeed = (twinkleSpeedParam / 100) * 2.0
+  }
+
+  tick(ptsMs: number): RGB[] {
+    const speedFactor = 0.5 + 1.8 * this.twinkleSpeed
+    const tNorm = ((((ptsMs % 10000) + 10000) % 10000) / 10000) * speedFactor
+    const aW = 0.10 + 0.10 * (this.twinkleSpeed * 0.5)
+    const colors: RGB[] = new Array(ZONE_COUNT)
+    for (let index = 0; index < ZONE_COUNT; index++) {
+      const logical = LAVA_INDEX_MAP[index % LAVA_INDEX_MAP.length] ?? (index % 12)
+      const u = logical / 11
+      const phase = ((((u + tNorm) % 1) + 1) % 1)
+      const base = smoother01(easeCosCycle(phase))
+      const wOraw = clamp(Math.pow(base, 1.18) - 0.02, 0, 1)
+      const wO = this.emaW(index, wOraw, aW)
+      const wR = 1 - wO
+      const h = 0.12 * clamp(wO, 0, 1)
+      let v = 0.97 * wR + 0.99 * wO
+      if (v > 0.99) v = 0.99
+      v = this.emaV(index, v, 0.12)
+      colors[index] = hsvToRgb(h, 1, v)
+    }
+    return colors
+  }
+
+  private emaW(index: number, x: number, a: number) {
+    const p = this.prevW[index]
+    if (p === undefined) {
+      this.prevW[index] = x
+      return x
+    }
+    const y = p + (x - p) * a
+    this.prevW[index] = y
+    return y
+  }
+
+  private emaV(index: number, v: number, a: number) {
+    const p = this.prevV[index]
+    if (p === undefined) {
+      this.prevV[index] = v
+      return v
+    }
+    const y = p + (v - p) * a
+    this.prevV[index] = y
+    return y
+  }
 }
 
 export class CoalsSim {
@@ -266,8 +373,9 @@ export class CampfireSim {
   private readonly colorTable: RGB[]
   private lastIt = 0
 
-  constructor(speed = 10, originalIntensity = 3, offset = 5) {
-    // AiDot Campfire defaults: intensity 3, speed 10, offset 5.
+  constructor(speed = 10, originalIntensity = 3, offset = 5, palette: [number, ByteRgb][] = CAMPFIRE_PALETTE) {
+    // Campfire (intensity 3, speed 10, offset 5) and Icefire (intensity 1,
+    // speed 14, offset 4) use the same AiDot script with different palettes.
     this.originalIntensity = originalIntensity
     const normalizedSpeed = Math.floor(100 + (speed / 255) * (200 - 100))
     this.intensity = originalIntensity === 1 ? 50 : originalIntensity === 2 ? 80 : 180
@@ -278,8 +386,15 @@ export class CampfireSim {
     this.maxcool = Math.floor((((20 + (255 - this.intensity) / 3) * 16) / this.totalPixelsHeight) + 2)
     this.duration = Math.max(1, 256 - normalizedSpeed)
     this.heat = Array.from({ length: this.w + 1 }, () => new Array(this.totalPixelsHeight + 1).fill(0))
+    const first = palette[0][1]
     this.colorTable = Array.from({ length: 256 }, (_, i) => {
-      const rgb: ByteRgb = i < 25 ? [0, 0, 0] : paletteColorBytes(CAMPFIRE_PALETTE, i)
+      const rgb: ByteRgb = i < 25
+        ? [
+            Math.floor(first[0] * i / 25),
+            Math.floor(first[1] * i / 25),
+            Math.floor(first[2] * i / 25),
+          ]
+        : paletteColorBytes(palette, i)
       return [rgb[0] / 255, rgb[1] / 255, rgb[2] / 255] as RGB
     })
   }
@@ -1045,6 +1160,7 @@ export default function LightPreview3D(props: Props) {
     let effectScriptKind: ScriptEffectKind | null = null
     let coalsSim: CoalsSim | null = null
     let campfireSim: CampfireSim | null = null
+    let lavaSim: LavaSim | null = null
     let scriptMs = 0
     let scriptAccumulator = 0
     let scriptColors: RGB[] | null = null
@@ -1111,7 +1227,12 @@ export default function LightPreview3D(props: Props) {
         effectStartTime = time
         effectScriptKind = scriptEffectKindFor(effectName)
         coalsSim = effectScriptKind === 'coals' ? new CoalsSim() : null
-        campfireSim = effectScriptKind === 'campfire' ? new CampfireSim() : null
+        campfireSim = effectScriptKind === 'campfire'
+          ? new CampfireSim()
+          : effectScriptKind === 'icefire'
+            ? new CampfireSim(14, 1, 4, ICEFIRE_PALETTE)
+            : null
+        lavaSim = effectScriptKind === 'lava' ? new LavaSim() : null
         scriptMs = 0
         scriptAccumulator = 0
         scriptColors = null
@@ -1135,6 +1256,9 @@ export default function LightPreview3D(props: Props) {
         } else if (effectScriptKind === 'heart' || effectScriptKind === 'smile') {
           fireflyFrameCurrent = null
           colors = pixelArtFrame(effectScriptKind, elapsedMs)
+        } else if (effectScriptKind === 'rainbow-spin') {
+          fireflyFrameCurrent = null
+          colors = rainbowSpinFrame(elapsedMs)
         } else {
           fireflyFrameCurrent = null
           if (effectScriptKind === 'coals' && coalsSim) {
@@ -1148,7 +1272,7 @@ export default function LightPreview3D(props: Props) {
                 scriptColors = coalsSim.tick()
               }
             }
-          } else if (effectScriptKind === 'campfire' && campfireSim) {
+          } else if ((effectScriptKind === 'campfire' || effectScriptKind === 'icefire') && campfireSim) {
             if (!scriptColors) {
               scriptMs = 0
               scriptColors = campfireSim.tick(0)
@@ -1160,6 +1284,22 @@ export default function LightPreview3D(props: Props) {
                 scriptAccumulator -= CAMPFIRE_FRAME_MS
                 scriptMs += CAMPFIRE_FRAME_MS
                 scriptColors = campfireSim.tick(scriptMs)
+                steps++
+              }
+              if (steps === 4) scriptAccumulator = 0
+            }
+          } else if (effectScriptKind === 'lava' && lavaSim) {
+            if (!scriptColors) {
+              scriptMs = 0
+              scriptColors = lavaSim.tick(0)
+              scriptAccumulator = 0
+            } else {
+              scriptAccumulator += dt * 1000
+              let steps = 0
+              while (scriptAccumulator >= LAVA_FRAME_MS && steps < 4) {
+                scriptAccumulator -= LAVA_FRAME_MS
+                scriptMs += LAVA_FRAME_MS
+                scriptColors = lavaSim.tick(scriptMs)
                 steps++
               }
               if (steps === 4) scriptAccumulator = 0
@@ -1234,6 +1374,7 @@ export default function LightPreview3D(props: Props) {
         effectScriptKind = null
         coalsSim = null
         campfireSim = null
+        lavaSim = null
         scriptColors = null
       }
 
