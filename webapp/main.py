@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, unquote, urlsplit
 
+import baseus_cloud
 import bcrypt
 import yaml
 import docker
@@ -137,6 +138,9 @@ SETTINGS_DEFAULTS: dict = {
     "low_battery_threshold":     20,
     "notify_on_connection_lost": True,
     "app_password_hash":         "",
+    "baseus_account":            "",
+    "baseus_region":             "US",
+    "baseus_terms_accepted":     "",
     "setup_complete":            False,
     "ha_entity_filter":          "",   # comma-separated match terms, blank = ring,doorbell
     "camera_names":              {},   # device_id → friendly name
@@ -198,6 +202,11 @@ def _atomic_write(path: Path, text: str) -> None:
 def save_settings(data: dict) -> None:
     global _settings_cache, _settings_mtime
     _atomic_write(SETTINGS_FILE, json.dumps(data, indent=2))
+    # The file can hold the Baseus account password; keep it owner-only.
+    try:
+        os.chmod(SETTINGS_FILE, 0o600)
+    except OSError:
+        pass
     with _settings_lock:
         _settings_cache = dict(data)
         try:
@@ -1012,6 +1021,13 @@ class SetPasswordRequest(BaseModel):
     password: str
     current_password: str = ""
 
+
+class BaseusLoginRequest(BaseModel):
+    account: str
+    password: str
+    region: str = "US"
+    accept_terms: bool = False
+
 # ── Session and login-attempt bookkeeping ─────────────────────────────────────
 
 SESSION_TTL      = 86400 * 30   # matches the cookie lifetime
@@ -1126,6 +1142,97 @@ async def set_password(req: SetPasswordRequest):
     # Any other browser holding a session is now stale.
     app_sessions.clear()
     return {"success": True}
+
+# ── Baseus cameras ─────────────────────────────────────────────────────────────
+
+# The camera bridge keeps its account in its own environment file, so the
+# sign-in here writes it there as well as into settings.json.
+BASEUS_ENV_FILE = Path(os.getenv("BASEUS_ENV_FILE", "/baseus/.env"))
+
+
+class BaseusEnvError(RuntimeError):
+    """The bridge's environment file cannot be written."""
+
+
+def write_baseus_env(account: str, password: str, region: str) -> None:
+    """Put the Baseus account where the camera bridge reads it.
+
+    The file is bind-mounted, so it is rewritten in place: a rename over a
+    bind mount fails with EBUSY. A missing or unwritable file raises
+    BaseusEnvError — silently skipping it left the wizard reporting success
+    for an account the bridge could never use.
+    """
+    if not BASEUS_ENV_FILE.exists():
+        raise BaseusEnvError(f"{BASEUS_ENV_FILE} is not mounted")
+    values = {"BASEUS_ACCOUNT": account, "BASEUS_PASSWORD": password,
+              "BASEUS_REGION": region}
+    stamp = f"# account saved {datetime.now(timezone.utc).isoformat(timespec='seconds')}"
+    written = set()
+    out: list[str] = []
+    for line in BASEUS_ENV_FILE.read_text().splitlines():
+        key = line.split("=", 1)[0].strip()
+        if key in values:
+            out.append(f"{key}={values[key]}")
+            written.add(key)
+        elif not line.startswith("# account saved "):
+            out.append(line)
+    out.extend(f"{key}={value}" for key, value in values.items() if key not in written)
+    # The stamp also makes the file change when the account is saved again with
+    # the same values, so the bridge always reloads it.
+    out.append(stamp)
+    BASEUS_ENV_FILE.write_text("\n".join(out) + "\n")
+    os.chmod(BASEUS_ENV_FILE, 0o600)
+
+
+@app.get("/api/baseus/state")
+async def baseus_state():
+    settings = load_settings()
+    return {
+        "configured":     bool(settings.get("baseus_account")),
+        "account":        settings.get("baseus_account", ""),
+        "region":         settings.get("baseus_region", "US"),
+        "terms_accepted": settings.get("baseus_terms_accepted", ""),
+    }
+
+
+@app.post("/api/baseus/login")
+async def baseus_login(req: BaseusLoginRequest):
+    """Check the Baseus account, then store it for the bridge."""
+    if not req.accept_terms:
+        raise HTTPException(400, "Accept the terms to connect Baseus")
+
+    try:
+        region, cameras = await asyncio.to_thread(
+            baseus_cloud.login_and_list_cameras,
+            req.account, req.password, req.region)
+    except baseus_cloud.BaseusError as err:
+        raise HTTPException(400, str(err)) from err
+
+    # Write the bridge file first: if it fails the sign-in must fail with it,
+    # because an account the bridge cannot read is a half-finished setup.
+    try:
+        write_baseus_env(req.account.strip(), req.password, region)
+    except (BaseusEnvError, OSError) as err:
+        raise HTTPException(500, (
+            "Signed in to Baseus, but the camera bridge file could not be "
+            f"written: {err}. Nothing was saved. Fix the mount in "
+            "docker-compose.override.yml and try again."
+        )) from err
+
+    # The password is not kept here: the bridge's env file holds it, and one
+    # copy of a password is one place to protect.
+    settings = load_settings()
+    settings.pop("baseus_password", None)
+    settings["baseus_account"] = req.account.strip()
+    settings["baseus_region"] = region
+    settings["baseus_terms_accepted"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    save_settings(settings)
+
+    # The bridge watches this file and restarts itself when it changes, so the
+    # new account applies within a few seconds without a manual restart.
+    return {"success": True, "region": region, "cameras": cameras,
+            "bridge": "restarts with the new account within a few seconds"}
+
 
 # ── Status ────────────────────────────────────────────────────────────────────
 
