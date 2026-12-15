@@ -19,8 +19,9 @@ const ZONE_COUNT = 50
 
 // AiDot "Firefly" LScript (p_3084): the stick has 8 columns x 6 side zones
 // plus 2 top zones. Each 50 ms frame lights exactly one side zone.
-const FIREFLY_COLS = 8
-const FIREFLY_ROWS = 6
+const GRID_COLS = 8
+const GRID_ROWS = 6
+const SIDE_ZONE_COUNT = GRID_COLS * GRID_ROWS
 const FIREFLY_FRAME_MS = 50
 const FIREFLY_SPEED = 128
 const FIREFLY_PALETTE: [number, RGB][] = [
@@ -71,11 +72,272 @@ function fireflyPaletteColor(index: number): RGB {
 function fireflyFrame(elapsedMs: number) {
   // Direct port of onFrame/onRender in the AiDot p_3084 script.
   const t = elapsedMs / (18 - Math.floor(FIREFLY_SPEED / 16))
-  const x = ((Math.floor(t / 14) % FIREFLY_COLS) + FIREFLY_COLS) % FIREFLY_COLS
+  const x = ((Math.floor(t / 14) % GRID_COLS) + GRID_COLS) % GRID_COLS
   const yWave = sin8(t * 5) + sin8(t * 4) + sin8(t * 2)
-  const y = clamp(Math.floor(((765 - yWave) * (FIREFLY_ROWS - 1)) / 765), 0, FIREFLY_ROWS - 1)
-  const colorIndex = clamp(Math.floor((y * 255) / (FIREFLY_ROWS - 1) + 0.5), 0, 255)
+  const y = clamp(Math.floor(((765 - yWave) * (GRID_ROWS - 1)) / 765), 0, GRID_ROWS - 1)
+  const colorIndex = clamp(Math.floor((y * 255) / (GRID_ROWS - 1) + 0.5), 0, 255)
   return { x, y, color: fireflyPaletteColor(colorIndex) }
+}
+
+type ByteRgb = [number, number, number]
+type ScriptEffectKind = 'firefly' | 'heart' | 'smile' | 'campfire' | 'coals'
+
+const COALS_FRAME_MS = 24
+const CAMPFIRE_FRAME_MS = 24
+
+const CAMPFIRE_PALETTE: [number, ByteRgb][] = [
+  [0, [0, 0, 0]],
+  [46, [18, 0, 0]],
+  [96, [113, 0, 0]],
+  [108, [142, 3, 1]],
+  [119, [175, 17, 1]],
+  [146, [213, 44, 2]],
+  [174, [255, 82, 4]],
+  [188, [255, 115, 4]],
+  [202, [255, 156, 4]],
+  [218, [255, 203, 4]],
+  [234, [255, 255, 4]],
+  [244, [255, 255, 71]],
+  [255, [255, 255, 255]],
+]
+
+const COALS_PALETTE: [number, ByteRgb][] = [
+  [0, [40, 0, 0]],
+  [40, [100, 8, 0]],
+  [80, [160, 16, 0]],
+  [160, [200, 24, 0]],
+  [255, [255, 32, 0]],
+]
+
+function scriptEffectKindFor(name: string): ScriptEffectKind | null {
+  switch (name.trim().toLowerCase()) {
+    case 'firefly': return 'firefly'
+    case 'heart': return 'heart'
+    case 'smile': return 'smile'
+    case 'campfire': return 'campfire'
+    case 'coals': return 'coals'
+    default: return null
+  }
+}
+
+function randInt(min: number, max: number) {
+  return min + Math.floor(Math.random() * (max - min + 1))
+}
+
+function paletteColorBytes(stops: [number, ByteRgb][], value: number): ByteRgb {
+  if (value <= stops[0][0]) return stops[0][1]
+  for (let i = 0; i < stops.length - 1; i++) {
+    const [posA, rgbA] = stops[i]
+    const [posB, rgbB] = stops[i + 1]
+    if (value <= posB) {
+      const t = posB === posA ? 0 : (value - posA) / (posB - posA)
+      return [
+        Math.floor(lerp(rgbA[0], rgbB[0], t)),
+        Math.floor(lerp(rgbA[1], rgbB[1], t)),
+        Math.floor(lerp(rgbA[2], rgbB[2], t)),
+      ]
+    }
+  }
+  return stops[stops.length - 1][1]
+}
+
+export function pixelArtFrame(kind: 'heart' | 'smile', elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Heart / Smile LScripts (100 ms frames).
+  const frameDuration = 100
+  const speedFrames = kind === 'heart' ? 3 : 4
+  const frameIndex = Math.floor(elapsedMs / frameDuration)
+  const shift = Math.floor(frameIndex / speedFrames) % GRID_COLS
+  const foreground: RGB = kind === 'heart' ? [1, 0, 0] : [1, 0, 180 / 255]
+  const background: RGB = kind === 'heart' ? [1, 1, 0] : [0, 1, 0]
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    if (index >= SIDE_ZONE_COUNT) {
+      colors[index] = background
+      continue
+    }
+    const x = Math.floor(index / GRID_ROWS)
+    const y = index % GRID_ROWS
+    const localX = (x - shift + GRID_COLS) % GRID_COLS
+    let isShape = false
+    if (kind === 'heart') {
+      isShape = (y === 1 && localX >= 2 && localX <= 4) ||
+        (y === 2 && localX >= 1 && localX <= 5) ||
+        (y === 3 && localX >= 2 && localX <= 4) ||
+        (y === 4 && localX === 3)
+    } else {
+      isShape = ((y === 1 || y === 2) && (localX === 3 || localX === 5)) ||
+        (y === 3 && (localX === 2 || localX === 6)) ||
+        (y === 4 && localX >= 3 && localX <= 5)
+    }
+    colors[index] = isShape ? foreground : background
+  }
+  return colors
+}
+
+export class CoalsSim {
+  private data: { flag: number; r: number; g: number; b: number }[]
+  private fadeUpAmount: number
+  private fadeDownAmount: number
+  private intensity: number
+
+  constructor(speed = 128, brightness = 127, intensity = 200) {
+    // AiDot Coals defaults: brightness 127, speed 128, intensity 200.
+    this.fadeUpAmount = brightness > 28 ? (8 + speed) >> 2 : 68 - brightness
+    this.fadeDownAmount = brightness > 28 ? (8 + speed) >> 3 : 68 - brightness
+    this.intensity = intensity
+    this.data = Array.from({ length: ZONE_COUNT }, () => ({ flag: 0, r: 0, g: 0, b: 0 }))
+  }
+
+  tick(): RGB[] {
+    // onFrame: spawn up to 5 embers in each of 2 passes.
+    const passes = Math.floor(ZONE_COUNT / 50) + 1
+    for (let i = 0; i < passes; i++) {
+      if (randInt(0, 255) > this.intensity) continue
+      for (let j = 0; j < 5; j++) {
+        const index = randInt(0, ZONE_COUNT - 1)
+        const cell = this.data[index]
+        if (cell.flag === 0 && cell.r === 0 && cell.g === 0 && cell.b === 0) {
+          const [r, g, b] = paletteColorBytes(COALS_PALETTE, randInt(0, 255))
+          cell.flag = 1
+          cell.r = r
+          cell.g = g
+          cell.b = b
+        }
+      }
+    }
+
+    // onRender: brighten then fade each ember, as in the script.
+    const colors: RGB[] = new Array(ZONE_COUNT)
+    for (let index = 0; index < ZONE_COUNT; index++) {
+      const cell = this.data[index]
+      let flag = cell.flag
+      let r = cell.r
+      let g = cell.g
+      let b = cell.b
+      const preR = r
+      const preG = g
+      const preB = b
+      if (flag > 0) {
+        if (flag === 1) {
+          flag = 2
+        } else {
+          const nonzeroscale = this.fadeDownAmount !== 0 ? 1 : 0
+          if (r !== 0) r += ((r * this.fadeUpAmount) >> 8) + nonzeroscale
+          if (g !== 0) g += ((g * this.fadeUpAmount) >> 8) + nonzeroscale
+          if (b !== 0) b += ((b * this.fadeUpAmount) >> 8) + nonzeroscale
+          r = Math.min(r, 255)
+          g = Math.min(g, 255)
+          b = Math.min(b, 255)
+          if (r === 255 || g === 255 || b === 255) flag = 0
+          if (preR === r && preG === g && preB === b) {
+            r = Math.min(r + r, 255)
+            g = Math.min(g + g, 255)
+            b = Math.min(b + b, 255)
+          }
+        }
+      } else if (r > 0 || g > 0 || b > 0) {
+        const scaleFixed = (255 - this.fadeDownAmount) + 1
+        r = (r * scaleFixed) >> 8
+        g = (g * scaleFixed) >> 8
+        b = (b * scaleFixed) >> 8
+      }
+      cell.flag = flag
+      cell.r = r
+      cell.g = g
+      cell.b = b
+      colors[index] = [r / 255, g / 255, b / 255]
+    }
+    return colors
+  }
+}
+
+export class CampfireSim {
+  private readonly w = GRID_COLS
+  private readonly h = GRID_ROWS
+  private readonly offset: number
+  private readonly totalPixelsHeight: number
+  private readonly ignition: number
+  private readonly maxcool: number
+  private readonly duration: number
+  private readonly intensity: number
+  private readonly boost: number
+  private readonly originalIntensity: number
+  private readonly heat: number[][]
+  private readonly colorTable: RGB[]
+  private lastIt = 0
+
+  constructor(speed = 10, originalIntensity = 3, offset = 5) {
+    // AiDot Campfire defaults: intensity 3, speed 10, offset 5.
+    this.originalIntensity = originalIntensity
+    const normalizedSpeed = Math.floor(100 + (speed / 255) * (200 - 100))
+    this.intensity = originalIntensity === 1 ? 50 : originalIntensity === 2 ? 80 : 180
+    this.offset = offset
+    this.totalPixelsHeight = this.h + this.offset
+    this.boost = Math.floor(this.intensity / 8)
+    this.ignition = Math.max(3, Math.floor(this.totalPixelsHeight / 10) & 0xFF)
+    this.maxcool = Math.floor((((20 + (255 - this.intensity) / 3) * 16) / this.totalPixelsHeight) + 2)
+    this.duration = Math.max(1, 256 - normalizedSpeed)
+    this.heat = Array.from({ length: this.w + 1 }, () => new Array(this.totalPixelsHeight + 1).fill(0))
+    this.colorTable = Array.from({ length: 256 }, (_, i) => {
+      const rgb: ByteRgb = i < 25 ? [0, 0, 0] : paletteColorBytes(CAMPFIRE_PALETTE, i)
+      return [rgb[0] / 255, rgb[1] / 255, rgb[2] / 255] as RGB
+    })
+  }
+
+  tick(ptsMs: number): RGB[] {
+    const it = Math.floor(ptsMs / this.duration)
+    const changing = it !== this.lastIt
+    for (let x = 1; x <= this.w; x++) {
+      for (let i = 0; i < this.totalPixelsHeight; i++) {
+        const cool = (changing ? randInt(1, this.maxcool) : randInt(1, 4)) - 1
+        let minTemp = 0
+        if (i < this.ignition) minTemp = Math.floor((this.ignition - i) / 4) + 190
+        const temp = Math.max(this.heat[x][i + 1] - cool, 0) & 0xFF
+        this.heat[x][i + 1] = Math.max(temp, minTemp)
+      }
+      if (changing) {
+        for (let k = this.totalPixelsHeight; k >= 3; k--) {
+          this.heat[x][k] = Math.floor((this.heat[x][k - 1] + (this.heat[x][k - 2] << 1)) / 3)
+        }
+        if (randInt(0, 255) <= this.intensity) {
+          const y = randInt(1, this.ignition)
+          const bst = Math.floor((17 + this.boost) * (this.ignition - y / 2) / this.ignition)
+          this.heat[x][y] = Math.min(this.heat[x][y] + randInt(96 + 2 * bst, 207 + bst), 255)
+        }
+      }
+    }
+    if (this.originalIntensity === 1 && changing && this.w > 1) {
+      for (let y = 1; y <= this.totalPixelsHeight; y++) {
+        const row: number[] = new Array(this.w + 1).fill(0)
+        for (let x = 1; x <= this.w; x++) {
+          const left = x > 1 ? this.heat[x - 1][y] : this.heat[x][y]
+          const right = x < this.w ? this.heat[x + 1][y] : this.heat[x][y]
+          let avg = Math.floor((this.heat[x][y] * 2 + left + right) / 4)
+          const maxDiff = 30
+          if (x > 1) {
+            const diff = Math.abs(avg - this.heat[x - 1][y])
+            if (diff > maxDiff) avg = this.heat[x - 1][y] + (avg > this.heat[x - 1][y] ? maxDiff : -maxDiff)
+          }
+          row[x] = avg
+        }
+        for (let x = 1; x <= this.w; x++) this.heat[x][y] = row[x]
+      }
+    }
+    this.lastIt = it
+    return this.render()
+  }
+
+  private render(): RGB[] {
+    const colors: RGB[] = new Array(ZONE_COUNT)
+    for (let index = 0; index < ZONE_COUNT; index++) {
+      const x = Math.floor(index / this.h) + 1
+      const y = this.h - (index % this.h) + this.offset
+      const cell = this.heat[x] ? this.heat[x][y] : 0
+      const z = Math.min(cell || 0, 240)
+      colors[index] = this.colorTable[z]
+    }
+    return colors
+  }
 }
 
 function scaleRgb(a: RGB, k: number): RGB {
@@ -646,16 +908,16 @@ export default function LightPreview3D(props: Props) {
     zoneTexture.flipY = false
     zoneTexture.needsUpdate = true
 
-    const fireflyBytes = new Uint8Array(FIREFLY_COLS * FIREFLY_ROWS * 4)
-    const fireflyTexture = new THREE.DataTexture(fireflyBytes, FIREFLY_COLS, FIREFLY_ROWS, THREE.RGBAFormat)
-    fireflyTexture.colorSpace = THREE.SRGBColorSpace
-    fireflyTexture.magFilter = THREE.LinearFilter
-    fireflyTexture.minFilter = THREE.LinearFilter
-    fireflyTexture.generateMipmaps = false
-    fireflyTexture.flipY = false
-    fireflyTexture.wrapS = THREE.RepeatWrapping
-    fireflyTexture.wrapT = THREE.ClampToEdgeWrapping
-    fireflyTexture.needsUpdate = true
+    const gridBytes = new Uint8Array(GRID_COLS * GRID_ROWS * 4)
+    const gridTexture = new THREE.DataTexture(gridBytes, GRID_COLS, GRID_ROWS, THREE.RGBAFormat)
+    gridTexture.colorSpace = THREE.SRGBColorSpace
+    gridTexture.magFilter = THREE.LinearFilter
+    gridTexture.minFilter = THREE.LinearFilter
+    gridTexture.generateMipmaps = false
+    gridTexture.flipY = false
+    gridTexture.wrapS = THREE.RepeatWrapping
+    gridTexture.wrapT = THREE.ClampToEdgeWrapping
+    gridTexture.needsUpdate = true
 
     const offDiffuserColor = new THREE.Color(0xd7dbe0)
     const onDiffuserColor = new THREE.Color(0x000000)
@@ -780,6 +1042,12 @@ export default function LightPreview3D(props: Props) {
     let fireflyAmount = 0
     let effectStartTime = 0
     let fireflyFrameCurrent: ReturnType<typeof fireflyFrame> | null = null
+    let effectScriptKind: ScriptEffectKind | null = null
+    let coalsSim: CoalsSim | null = null
+    let campfireSim: CampfireSim | null = null
+    let scriptMs = 0
+    let scriptAccumulator = 0
+    let scriptColors: RGB[] | null = null
     let theta = 0
     let targetTheta = 0
     let dragging = false
@@ -841,32 +1109,88 @@ export default function LightPreview3D(props: Props) {
         effectName = state.effect
         effectInfo = describeEffect(effectName)
         effectStartTime = time
+        effectScriptKind = scriptEffectKindFor(effectName)
+        coalsSim = effectScriptKind === 'coals' ? new CoalsSim() : null
+        campfireSim = effectScriptKind === 'campfire' ? new CampfireSim() : null
+        scriptMs = 0
+        scriptAccumulator = 0
+        scriptColors = null
       }
 
-      const fireflyActive = effectActive && effectInfo.style === 'firefly'
+      const fireflyActive = effectActive && effectScriptKind === 'firefly'
       let sumR = 0
       let sumG = 0
       let sumB = 0
 
-      if (effectActive && fireflyActive) {
+      if (effectActive && effectScriptKind) {
         const elapsedMs = Math.max(0, (time - effectStartTime) * 1000)
-        const frameMs = Math.floor(elapsedMs / FIREFLY_FRAME_MS) * FIREFLY_FRAME_MS
-        const frame = fireflyFrame(frameMs)
-        fireflyFrameCurrent = frame
-        fireflyBytes.fill(0)
-        // DataTexture row 0 is the bottom of the cylinder; script y=0 is the top.
-        const row = FIREFLY_ROWS - 1 - frame.y
-        const offset = (row * FIREFLY_COLS + frame.x) * 4
-        fireflyBytes[offset] = Math.round(frame.color[0] * 255)
-        fireflyBytes[offset + 1] = Math.round(frame.color[1] * 255)
-        fireflyBytes[offset + 2] = Math.round(frame.color[2] * 255)
-        fireflyBytes[offset + 3] = 255
-        fireflyTexture.needsUpdate = true
-        useEmissiveMap(fireflyTexture)
-        sumR = frame.color[0]
-        sumG = frame.color[1]
-        sumB = frame.color[2]
-        uploadedZones = true
+        let colors: RGB[] | null = null
+
+        if (effectScriptKind === 'firefly') {
+          const frameMs = Math.floor(elapsedMs / FIREFLY_FRAME_MS) * FIREFLY_FRAME_MS
+          const frame = fireflyFrame(frameMs)
+          fireflyFrameCurrent = frame
+          colors = Array.from({ length: ZONE_COUNT }, () => [0, 0, 0] as RGB)
+          colors[frame.x * GRID_ROWS + frame.y] = frame.color
+        } else if (effectScriptKind === 'heart' || effectScriptKind === 'smile') {
+          fireflyFrameCurrent = null
+          colors = pixelArtFrame(effectScriptKind, elapsedMs)
+        } else {
+          fireflyFrameCurrent = null
+          if (effectScriptKind === 'coals' && coalsSim) {
+            if (!scriptColors) {
+              scriptColors = coalsSim.tick()
+              scriptAccumulator = 0
+            } else {
+              scriptAccumulator += dt * 1000
+              while (scriptAccumulator >= COALS_FRAME_MS) {
+                scriptAccumulator -= COALS_FRAME_MS
+                scriptColors = coalsSim.tick()
+              }
+            }
+          } else if (effectScriptKind === 'campfire' && campfireSim) {
+            if (!scriptColors) {
+              scriptMs = 0
+              scriptColors = campfireSim.tick(0)
+              scriptAccumulator = 0
+            } else {
+              scriptAccumulator += dt * 1000
+              let steps = 0
+              while (scriptAccumulator >= CAMPFIRE_FRAME_MS && steps < 4) {
+                scriptAccumulator -= CAMPFIRE_FRAME_MS
+                scriptMs += CAMPFIRE_FRAME_MS
+                scriptColors = campfireSim.tick(scriptMs)
+                steps++
+              }
+              if (steps === 4) scriptAccumulator = 0
+            }
+          }
+          colors = scriptColors
+        }
+
+        if (colors) {
+          gridBytes.fill(0)
+          for (let index = 0; index < ZONE_COUNT; index++) {
+            const color = colors[index] ?? [0, 0, 0] as RGB
+            sumR += color[0]
+            sumG += color[1]
+            sumB += color[2]
+            if (index < SIDE_ZONE_COUNT) {
+              const x = Math.floor(index / GRID_ROWS)
+              const y = index % GRID_ROWS
+              // DataTexture row 0 is the bottom of the cylinder; script y=0 is the top.
+              const row = GRID_ROWS - 1 - y
+              const offset = (row * GRID_COLS + x) * 4
+              gridBytes[offset] = Math.round(clamp(color[0]) * 255)
+              gridBytes[offset + 1] = Math.round(clamp(color[1]) * 255)
+              gridBytes[offset + 2] = Math.round(clamp(color[2]) * 255)
+              gridBytes[offset + 3] = 255
+            }
+          }
+          gridTexture.needsUpdate = true
+          useEmissiveMap(gridTexture)
+          uploadedZones = true
+        }
       } else if (effectActive) {
         fireflyFrameCurrent = null
         renderEffectZones(effectInfo, time, (index, r, g, b) => {
@@ -907,6 +1231,10 @@ export default function LightPreview3D(props: Props) {
       } else {
         effectName = ''
         fireflyFrameCurrent = null
+        effectScriptKind = null
+        coalsSim = null
+        campfireSim = null
+        scriptColors = null
       }
 
       const avgR = clamp(sumR / ZONE_COUNT)
@@ -919,8 +1247,8 @@ export default function LightPreview3D(props: Props) {
       fireflyAmount += ((fireflyActive ? 1 : 0) - fireflyAmount) * (1 - Math.exp(-dt * 8))
       if (fireflyActive && fireflyAmount > 0.015 && fireflyFrameCurrent) {
         const frame = fireflyFrameCurrent
-        const phi = (Math.PI * 2 * (frame.x + 0.5)) / FIREFLY_COLS
-        const zoneY = 1.865 * (1 - (frame.y + 0.5) / FIREFLY_ROWS)
+        const phi = (Math.PI * 2 * (frame.x + 0.5)) / GRID_COLS
+        const zoneY = 1.865 * (1 - (frame.y + 0.5) / GRID_ROWS)
         fireflyGlow.position.set(Math.sin(phi) * 0.502, zoneY, Math.cos(phi) * 0.502)
         const front = 0.5 + 0.5 * Math.cos(phi - theta)
         const fade = fireflyAmount * (0.2 + 0.8 * smoothLevel)
@@ -987,7 +1315,7 @@ export default function LightPreview3D(props: Props) {
       backdropTexture.dispose()
       glowTexture.dispose()
       zoneTexture.dispose()
-      fireflyTexture.dispose()
+      gridTexture.dispose()
       renderer.dispose()
       renderer.forceContextLoss()
       if (canvas.parentElement === host) host.removeChild(canvas)
