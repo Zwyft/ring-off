@@ -249,14 +249,21 @@ export default function SettingsSheet({ open, onOpenChange, onCamerasChanged }: 
                     Connected, but no Linkind lights with local control were found.
                   </p>
                 )}
+                {aidotPassword && (
+                  <p className="text-xs text-amber-400">
+                    New password typed. Click Save account and connect.
+                  </p>
+                )}
                 <Button
                   type="button"
                   variant="outline"
                   className="w-full h-8 text-xs"
-                  onClick={retryLights}
-                  disabled={lightRetrying || lightState?.status === 'connecting'}
+                  onClick={() => { if (aidotPassword) save(); else retryLights() }}
+                  disabled={saving || lightRetrying || (!aidotPassword && lightState?.status === 'connecting')}
                 >
-                  {lightRetrying ? 'Checking…' : 'Reconnect / Try again'}
+                  {aidotPassword
+                    ? (saving ? 'Saving…' : 'Save account and connect')
+                    : (lightRetrying ? 'Checking…' : 'Reconnect / Try again')}
                 </Button>
               </div>
             )}
