@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { Settings, RefreshCw, Wifi, WifiOff, Bell, PersonStanding, Video, X, Home, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -77,6 +77,11 @@ export default function Dashboard() {
     camera.device_id ? deviceStates[camera.device_id] : undefined
 
   const chimes = Object.values(deviceStates).filter(d => d.type === 'chime')
+  const lightsReady = !!lights && lights.configured && lights.status !== 'connecting' &&
+    lights.status !== 'error' && lights.lights.length > 0
+  const frontDoorIndex = cameras.length > 0
+    ? Math.max(0, cameras.findIndex(cam => /front\s*door/i.test(cam.name)))
+    : -1
 
   return (
     <div className="flex h-screen h-[100dvh] flex-col">
@@ -127,19 +132,24 @@ export default function Dashboard() {
             </div>
           ) : (
             <div className={CAMERA_GRID}>
-              {cameras.map(cam => (
-                <CameraCard
-                  key={cam.id}
-                  camera={cam}
-                  onExpand={setExpandedCamera}
-                  deviceState={cameraDeviceState(cam)}
-                />
+              {cameras.map((cam, index) => (
+                <Fragment key={cam.id}>
+                  <CameraCard
+                    camera={cam}
+                    onExpand={setExpandedCamera}
+                    deviceState={cameraDeviceState(cam)}
+                  />
+                  {index === frontDoorIndex && lightsReady && lights!.lights.map(light => (
+                    <LightCard key={light.id} light={light} />
+                  ))}
+                </Fragment>
               ))}
             </div>
           )}
 
-          {/* Lights section (Linkind / AiDot) */}
-          {lights && lights.configured && (
+          {/* Lights section (Linkind / AiDot) — shown here when no camera
+              can hold the light card beside it. */}
+          {lights && lights.configured && !(cameras.length > 0 && lightsReady) && (
             <div className="mt-8">
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="font-semibold text-sm text-muted-foreground uppercase tracking-widest">Lights</h2>
