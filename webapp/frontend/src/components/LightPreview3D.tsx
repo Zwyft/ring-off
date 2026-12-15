@@ -337,12 +337,6 @@ const SWIRL_PALETTE: [number, ByteRgb][] = [
   [255, [255, 210, 0]],
 ]
 
-const PARTY_PALETTE: [number, ByteRgb][] = [
-  [0, [255, 0, 0]],
-  [128, [0, 255, 0]],
-  [255, [0, 0, 255]],
-]
-
 const RADIANCE_PALETTE: [number, ByteRgb][] = [
   [0, [255, 0, 0]],
   [128, [255, 255, 0]],
@@ -712,7 +706,9 @@ const PAIR_FLAME_PALETTES: Record<string, [ByteRgb, ByteRgb]> = {
 }
 
 function scriptEffectKindFor(name: string): ScriptEffectKind | null {
-  switch (name.trim().toLowerCase()) {
+  const key = name.trim().toLowerCase()
+  if (Object.prototype.hasOwnProperty.call(PAIR_FLAME_PALETTES, key)) return key as ScriptEffectKind
+  switch (key) {
     case 'firefly': return 'firefly'
     case 'heart': return 'heart'
     case 'smile': return 'smile'
@@ -808,19 +804,6 @@ function scriptEffectKindFor(name: string): ScriptEffectKind | null {
     case 'grinch': return 'grinch'
     case 'independence-celebrate': return 'jump'
     case 'diffuse': return 'thanksgiving-spread'
-    case 'red-blue': return 'red-blue'
-    case 'red-green': return 'red-green'
-    case 'yellow-purple': return 'yellow-purple'
-    case 'purple-green': return 'purple-green'
-    case 'purple-yellow': return 'purple-yellow'
-    case 'pink-yellow': return 'pink-yellow'
-    case 'orange-red': return 'orange-red'
-    case 'orange-cyan': return 'orange-cyan'
-    case 'pink-green': return 'pink-green'
-    case 'green-red': return 'green-red'
-    case 'orange-blue': return 'orange-blue'
-    case 'cyan-red': return 'cyan-red'
-    case 'blue-red': return 'blue-red'
     case 'super bowl': return 'super-bowl'
     case 'independence-leap': return 'independence-leap'
     case 'easter-jump': return 'easter-jump'
@@ -1643,7 +1626,7 @@ function partyWaveFrame(elapsedMs: number, palette: [number, ByteRgb][], frameMs
 
 export function partyFrame(elapsedMs: number): RGB[] {
   // Direct port of the AiDot Party LScript (33 ms frames, intensity 128).
-  return partyWaveFrame(elapsedMs, PARTY_PALETTE, PARTY_FRAME_MS)
+  return partyWaveFrame(elapsedMs, RED_GREEN_BLUE_PALETTE, PARTY_FRAME_MS)
 }
 
 export function kindleFrame(elapsedMs: number): RGB[] {
@@ -3204,7 +3187,7 @@ export function diagonalStripeFrame(elapsedMs: number, palette: [number, ByteRgb
     const z = Math.floor((i * 255) / (colorCount - 1))
     stripeColors.push(paletteRgb(palette, z))
   }
-  const speedStep = 0.05 + (128 / 128) * 0.15
+  const speedStep = 0.2
   const total = colorCount * stripeWidth
   const offset = mod(-(frameIndex + 1) * speedStep, total)
   const colors: RGB[] = new Array(ZONE_COUNT)
@@ -3377,6 +3360,38 @@ export class PairFlameSim {
     }
     return colors
   }
+}
+
+// Deterministic one-shot frame renderers for the direct ports. Shared helpers
+// get thin closures so the preview loop needs one lookup instead of 27 branches.
+const DIRECT_SCRIPT_FRAMES: Partial<Record<ScriptEffectKind, (elapsedMs: number) => RGB[]>> = {
+  'super-bowl': superBowlFrame,
+  'independence-leap': independenceLeapFrame,
+  'easter-jump': elapsedMs => jumpFlashFrame(elapsedMs, 73, EASTER_JUMP_PALETTE),
+  'summer': elapsedMs => jumpFlashFrame(elapsedMs, 44, SUMMER_PALETTE),
+  'bloom': elapsedMs => jumpFlashFrame(elapsedMs, 60, BLOOM_PALETTE),
+  'new-year-cheer': elapsedMs => jumpFlashFrame(elapsedMs, 128, RED_PRESET_PALETTE),
+  'st-patricks-day': elapsedMs => jumpFlashFrame(elapsedMs, 128, ST_PATRICKS_PALETTE),
+  'candy': candyFrame,
+  'twilight': () => twilightFrame(),
+  'sky': skyFrame,
+  'surround': surroundFrame,
+  'cotton': elapsedMs => offsetFlowFrame(elapsedMs, COTTON_PALETTE),
+  'aurae': elapsedMs => offsetFlowFrame(elapsedMs, AURAE_PALETTE),
+  'oblique': elapsedMs => flowShiftFrame(elapsedMs, OBLIQUE_PALETTE),
+  'current': elapsedMs => flowShiftFrame(elapsedMs, CURRENT_PALETTE),
+  'spin': elapsedMs => flowShiftFrame(elapsedMs, SPIN_PALETTE),
+  'glimmer': elapsedMs => flowShiftFrame(elapsedMs, GLIMMER_PALETTE),
+  'drift': elapsedMs => driftFrame(elapsedMs, DRIFT_PALETTE),
+  'wip': wipFrame,
+  'lumina': luminaFrame,
+  'surge': surgeFrame,
+  'spiral': elapsedMs => diagonalStripeFrame(elapsedMs, SPIRAL_PALETTE),
+  'cherry': cherryFrame,
+  'glowtide': elapsedMs => diagonalStripeFrame(elapsedMs, GLOWTIDE_PALETTE),
+  'flick': flickFrame,
+  'kindle': kindleFrame,
+  'wick': elapsedMs => driftFrame(elapsedMs, WICK_PALETTE),
 }
 
 export class MeteorShowerSim {
@@ -4478,6 +4493,7 @@ export default function LightPreview3D(props: Props) {
 
       if (effectActive && effectScriptKind) {
         const elapsedMs = Math.max(0, (time - effectStartTime) * 1000)
+        const directFrame = DIRECT_SCRIPT_FRAMES[effectScriptKind]
         let colors: RGB[] | null = null
 
         if (effectScriptKind === 'firefly') {
@@ -4657,87 +4673,9 @@ export default function LightPreview3D(props: Props) {
         } else if (effectScriptKind === 'grinch') {
           fireflyFrameCurrent = null
           colors = grinchFrame(elapsedMs)
-        } else if (effectScriptKind === 'super-bowl') {
+        } else if (directFrame) {
           fireflyFrameCurrent = null
-          colors = superBowlFrame(elapsedMs)
-        } else if (effectScriptKind === 'independence-leap') {
-          fireflyFrameCurrent = null
-          colors = independenceLeapFrame(elapsedMs)
-        } else if (effectScriptKind === 'easter-jump') {
-          fireflyFrameCurrent = null
-          colors = jumpFlashFrame(elapsedMs, 73, EASTER_JUMP_PALETTE)
-        } else if (effectScriptKind === 'summer') {
-          fireflyFrameCurrent = null
-          colors = jumpFlashFrame(elapsedMs, 44, SUMMER_PALETTE)
-        } else if (effectScriptKind === 'bloom') {
-          fireflyFrameCurrent = null
-          colors = jumpFlashFrame(elapsedMs, 60, BLOOM_PALETTE)
-        } else if (effectScriptKind === 'new-year-cheer') {
-          fireflyFrameCurrent = null
-          colors = jumpFlashFrame(elapsedMs, 128, RED_PRESET_PALETTE)
-        } else if (effectScriptKind === 'st-patricks-day') {
-          fireflyFrameCurrent = null
-          colors = jumpFlashFrame(elapsedMs, 128, ST_PATRICKS_PALETTE)
-        } else if (effectScriptKind === 'candy') {
-          fireflyFrameCurrent = null
-          colors = candyFrame(elapsedMs)
-        } else if (effectScriptKind === 'twilight') {
-          fireflyFrameCurrent = null
-          colors = twilightFrame()
-        } else if (effectScriptKind === 'sky') {
-          fireflyFrameCurrent = null
-          colors = skyFrame(elapsedMs)
-        } else if (effectScriptKind === 'surround') {
-          fireflyFrameCurrent = null
-          colors = surroundFrame(elapsedMs)
-        } else if (effectScriptKind === 'cotton') {
-          fireflyFrameCurrent = null
-          colors = offsetFlowFrame(elapsedMs, COTTON_PALETTE)
-        } else if (effectScriptKind === 'aurae') {
-          fireflyFrameCurrent = null
-          colors = offsetFlowFrame(elapsedMs, AURAE_PALETTE)
-        } else if (effectScriptKind === 'oblique') {
-          fireflyFrameCurrent = null
-          colors = flowShiftFrame(elapsedMs, OBLIQUE_PALETTE)
-        } else if (effectScriptKind === 'current') {
-          fireflyFrameCurrent = null
-          colors = flowShiftFrame(elapsedMs, CURRENT_PALETTE)
-        } else if (effectScriptKind === 'spin') {
-          fireflyFrameCurrent = null
-          colors = flowShiftFrame(elapsedMs, SPIN_PALETTE)
-        } else if (effectScriptKind === 'glimmer') {
-          fireflyFrameCurrent = null
-          colors = flowShiftFrame(elapsedMs, GLIMMER_PALETTE)
-        } else if (effectScriptKind === 'drift') {
-          fireflyFrameCurrent = null
-          colors = driftFrame(elapsedMs, DRIFT_PALETTE)
-        } else if (effectScriptKind === 'wip') {
-          fireflyFrameCurrent = null
-          colors = wipFrame(elapsedMs)
-        } else if (effectScriptKind === 'lumina') {
-          fireflyFrameCurrent = null
-          colors = luminaFrame(elapsedMs)
-        } else if (effectScriptKind === 'surge') {
-          fireflyFrameCurrent = null
-          colors = surgeFrame(elapsedMs)
-        } else if (effectScriptKind === 'spiral') {
-          fireflyFrameCurrent = null
-          colors = diagonalStripeFrame(elapsedMs, SPIRAL_PALETTE)
-        } else if (effectScriptKind === 'cherry') {
-          fireflyFrameCurrent = null
-          colors = cherryFrame(elapsedMs)
-        } else if (effectScriptKind === 'glowtide') {
-          fireflyFrameCurrent = null
-          colors = diagonalStripeFrame(elapsedMs, GLOWTIDE_PALETTE)
-        } else if (effectScriptKind === 'flick') {
-          fireflyFrameCurrent = null
-          colors = flickFrame(elapsedMs)
-        } else if (effectScriptKind === 'kindle') {
-          fireflyFrameCurrent = null
-          colors = kindleFrame(elapsedMs)
-        } else if (effectScriptKind === 'wick') {
-          fireflyFrameCurrent = null
-          colors = driftFrame(elapsedMs, WICK_PALETTE)
+          colors = directFrame(elapsedMs)
         } else if (effectScriptKind === 'color-preset') {
           fireflyFrameCurrent = null
           colors = colorPresetFrame(effectName)
