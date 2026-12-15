@@ -85,7 +85,7 @@ function fireflyFrame(elapsedMs: number) {
 }
 
 type ByteRgb = [number, number, number]
-type ScriptEffectKind = 'firefly' | 'heart' | 'smile' | 'campfire' | 'coals' | 'rainbow-spin' | 'icefire' | 'lava' | 'lightning' | 'autumn' | 'halo' | 'twinkle' | 'aurora' | 'sunset' | 'warm' | 'golden' | 'gentle' | 'meteor' | 'spark' | 'seawave' | 'oxygen' | 'orange'
+type ScriptEffectKind = 'firefly' | 'heart' | 'smile' | 'campfire' | 'coals' | 'rainbow-spin' | 'icefire' | 'lava' | 'lightning' | 'autumn' | 'halo' | 'twinkle' | 'aurora' | 'sunset' | 'warm' | 'golden' | 'gentle' | 'meteor' | 'spark' | 'seawave' | 'oxygen' | 'color-preset'
 
 const COALS_FRAME_MS = 24
 const LIGHTNING_FRAME_MS = 30
@@ -245,7 +245,21 @@ function scriptEffectKindFor(name: string): ScriptEffectKind | null {
     case 'spark': return 'spark'
     case 'seawave': return 'seawave'
     case 'oxygen': return 'oxygen'
-    case 'orange': return 'orange'
+    case 'orange':
+    case 'purple':
+    case 'blue':
+    case 'green':
+    case 'pink':
+    case 'cyan':
+    case 'red':
+    case 'amber':
+    case 'gold':
+    case 'dawn':
+    case 'ember':
+    case 'warmth':
+    case 'hearth':
+    case 'alabaster':
+    case 'moonlight': return 'color-preset'
     default: return null
   }
 }
@@ -612,11 +626,37 @@ export function oxygenFrame(elapsedMs: number): RGB[] {
   return colors
 }
 
-export function orangeFrame(): RGB[] {
-  // Direct port of the AiDot Orange LScript: top two zones only.
+const RED_PRESET_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 0, 153]],
+  [127, [255, 0, 4]],
+  [255, [255, 21, 0]],
+]
+
+const COLOR_PRESET_RGB: Record<string, ByteRgb> = {
+  orange: [255, 50, 0],
+  purple: [180, 0, 255],
+  blue: [135, 206, 235],
+  green: [100, 220, 60],
+  pink: [255, 105, 180],
+  cyan: [0, 255, 255],
+  red: paletteColorBytes(RED_PRESET_PALETTE, 128),
+  amber: [255, 170, 20],
+  gold: [255, 210, 30],
+  dawn: [255, 147, 41],
+  ember: [255, 120, 20],
+  warmth: [255, 170, 80],
+  hearth: [255, 180, 110],
+  alabaster: [255, 200, 140],
+  moonlight: [255, 235, 220],
+}
+
+export function colorPresetFrame(name: string): RGB[] {
+  // Direct port of the AiDot named color LScripts: top two zones only.
+  const bytes = COLOR_PRESET_RGB[name.trim().toLowerCase()] ?? [0, 0, 0]
+  const rgb: RGB = [bytes[0] / 255, bytes[1] / 255, bytes[2] / 255]
   const colors: RGB[] = Array.from({ length: ZONE_COUNT }, () => [0, 0, 0] as RGB)
-  colors[48] = [1, 50 / 255, 0]
-  colors[49] = [1, 50 / 255, 0]
+  colors[48] = rgb
+  colors[49] = rgb
   return colors
 }
 
@@ -1814,9 +1854,9 @@ export default function LightPreview3D(props: Props) {
         } else if (effectScriptKind === 'oxygen') {
           fireflyFrameCurrent = null
           colors = oxygenFrame(elapsedMs)
-        } else if (effectScriptKind === 'orange') {
+        } else if (effectScriptKind === 'color-preset') {
           fireflyFrameCurrent = null
-          colors = orangeFrame()
+          colors = colorPresetFrame(effectName)
         } else {
           fireflyFrameCurrent = null
           if ((effectScriptKind === 'coals' || effectScriptKind === 'twinkle' || effectScriptKind === 'spark') && coalsSim) {
