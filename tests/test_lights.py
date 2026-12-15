@@ -8,7 +8,8 @@ import pytest
 from fastapi import HTTPException
 
 from aidot_lights import (
-    LightError, LightManager, cct_bounds, normalize_schedule, schedule_due,
+    LightError, LightManager, cct_bounds, friendly_error, is_auth_error,
+    normalize_schedule, schedule_due,
 )
 
 
@@ -107,6 +108,27 @@ def make_manager(overrides=None, device=None, get_settings=None):
     manager._status = "ready"
     manager._stopped = True  # no background notify tasks in unit tests
     return manager, dc, store, broadcasts
+
+
+class FakeResponseError(Exception):
+    def __init__(self, status):
+        super().__init__("response error")
+        self.status = status
+
+
+def test_login_refusals_are_not_retried():
+    class AidotUserOrPassIncorrect(Exception):
+        pass
+
+    class NetworkError(Exception):
+        pass
+
+    assert is_auth_error(FakeResponseError(400)) is True
+    assert is_auth_error(FakeResponseError(429)) is True
+    assert is_auth_error(AidotUserOrPassIncorrect()) is True
+    assert is_auth_error(NetworkError()) is False
+    assert "locks the account" in friendly_error(FakeResponseError(400))
+    assert "e-mail or password" in friendly_error(AidotUserOrPassIncorrect())
 
 
 # ── Schedules helper ──────────────────────────────────────────────────────────

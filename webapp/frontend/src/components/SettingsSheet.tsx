@@ -9,7 +9,7 @@ import { Separator } from '@/components/ui/separator'
 import { Badge } from '@/components/ui/badge'
 import CameraEditor from '@/components/CameraEditor'
 import { api } from '@/lib/api'
-import type { AidotCountry, Settings } from '@/types'
+import type { AidotCountry, LightsState, Settings } from '@/types'
 
 interface Props {
   open: boolean
@@ -23,6 +23,8 @@ export default function SettingsSheet({ open, onOpenChange, onCamerasChanged }: 
   const [haToken, setHaToken] = useState('')
   const [aidotPassword, setAidotPassword] = useState('')
   const [countries, setCountries] = useState<AidotCountry[]>([])
+  const [lightState, setLightState] = useState<LightsState | null>(null)
+  const [lightRetrying, setLightRetrying] = useState(false)
   const [newPassword, setNewPassword] = useState('')
   const [currentPassword, setCurrentPassword] = useState('')
   const [pwError, setPwError] = useState('')
@@ -42,6 +44,30 @@ export default function SettingsSheet({ open, onOpenChange, onCamerasChanged }: 
       .then(setCountries)
       .catch(() => setCountries([]))
   }, [open])
+
+  function refreshLightState() {
+    api.get<LightsState>('/api/lights').then(setLightState).catch(() => {})
+  }
+
+  useEffect(() => {
+    if (!open || !settings?.aidot_username || !settings.aidot_password_set) return
+    refreshLightState()
+    const timer = setInterval(refreshLightState, 2000)
+    return () => clearInterval(timer)
+  }, [open, settings?.aidot_username, settings?.aidot_password_set])
+
+  async function retryLights() {
+    setLightRetrying(true)
+    try {
+      await api.post('/api/lights/reload', {})
+    } catch {
+      // The status read below still shows the problem.
+    }
+    setTimeout(() => {
+      refreshLightState()
+      setLightRetrying(false)
+    }, 1500)
+  }
 
   async function save() {
     if (!settings) return
@@ -203,9 +229,36 @@ export default function SettingsSheet({ open, onOpenChange, onCamerasChanged }: 
             </div>
 
             {settings?.aidot_username && settings?.aidot_password_set && (
-              <p className="text-xs text-emerald-400">
-                Account saved. Your lights appear on the dashboard. If one shows offline, set its IP address under Auto → Connection.
-              </p>
+              <div className="rounded-lg border border-border bg-card px-3 py-2 space-y-2">
+                {!lightState ? (
+                  <p className="text-xs text-muted-foreground">Checking AiDot account…</p>
+                ) : lightState.status === 'connecting' ? (
+                  <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+                    <Loader2 className="h-3 w-3 animate-spin" /> Connecting to AiDot…
+                  </p>
+                ) : lightState.status === 'error' ? (
+                  <p className="text-xs text-destructive">
+                    {lightState.error || 'Could not connect to the AiDot cloud.'}
+                  </p>
+                ) : lightState.lights.length > 0 ? (
+                  <p className="text-xs text-emerald-400">
+                    Connected. {lightState.lights.length} light{lightState.lights.length !== 1 ? 's' : ''} found. Open the dashboard to control them.
+                  </p>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    Connected, but no Linkind lights with local control were found.
+                  </p>
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full h-8 text-xs"
+                  onClick={retryLights}
+                  disabled={lightRetrying || lightState?.status === 'connecting'}
+                >
+                  {lightRetrying ? 'Checking…' : 'Reconnect / Try again'}
+                </Button>
+              </div>
             )}
           </div>
 

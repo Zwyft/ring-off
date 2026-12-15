@@ -128,12 +128,34 @@ def cct_bounds(info: Any, raw: dict) -> tuple[int, int]:
     return 2700, 6500
 
 
+def is_auth_error(err: Exception) -> bool:
+    """True when retrying the same credentials will only make things worse.
+
+    AiDot answers a wrong password, a locked account or a region mismatch with
+    HTTP 400, and asks to wait with HTTP 429. Retrying those every minute can
+    keep the account locked, so the manager waits for new credentials or a
+    manual reconnect instead.
+    """
+    name = type(err).__name__
+    if name in ("AidotUserOrPassIncorrect", "AidotAuthFailed"):
+        return True
+    return name == "ClientResponseError" and getattr(err, "status", None) in (400, 401, 403, 429)
+
+
 def friendly_error(err: Exception) -> str:
     name = type(err).__name__
     if name == "AidotUserOrPassIncorrect":
-        return "AiDot refused the e-mail or password"
+        return "AiDot refused the e-mail or password."
     if name == "AidotAuthFailed":
-        return "AiDot login failed — check the account details"
+        return "AiDot login failed. Check the e-mail, password and country."
+    status = getattr(err, "status", None)
+    if name == "ClientResponseError" and status in (400, 401, 403):
+        return (
+            f"AiDot refused the login (HTTP {status}). Check the e-mail, password and "
+            "country. After several tries AiDot locks the account for 1 minute."
+        )
+    if name == "ClientResponseError" and status == 429:
+        return "AiDot asked to wait before another login. Wait 1 minute, then press Reconnect."
     return f"Could not reach the AiDot cloud: {err}"[:300]
 
 
@@ -320,11 +342,11 @@ class LightManager:
         except Exception as e:
             self._status = "error"
             self._error = friendly_error(e)
-            # A refused password will not fix itself; wait for new settings
-            # instead of posting the same password to AiDot every minute.
-            auth_refused = type(e).__name__ == "AidotUserOrPassIncorrect"
+            # A refused login will not fix itself; retrying every minute can
+            # keep the account locked. Wait for new settings or a manual retry.
+            auth_refused = is_auth_error(e)
             device_count = len(self._devices)
-            print(f"AiDot connection failed ({device_count} light(s) loaded): {e!r}")
+            print(f"AiDot connection failed ({device_count} light(s) loaded): {type(e).__name__}: {self._error}")
             await self._teardown()
             if not self._stopped:
                 await self._notify()
