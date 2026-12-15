@@ -85,9 +85,15 @@ function fireflyFrame(elapsedMs: number) {
 }
 
 type ByteRgb = [number, number, number]
-type ScriptEffectKind = 'firefly' | 'heart' | 'smile' | 'campfire' | 'coals' | 'rainbow-spin' | 'icefire' | 'lava' | 'lightning' | 'autumn' | 'halo' | 'twinkle' | 'aurora' | 'sunset' | 'warm' | 'golden' | 'gentle' | 'meteor' | 'spark' | 'seawave' | 'oxygen' | 'color-preset'
+type ScriptEffectKind = 'firefly' | 'heart' | 'smile' | 'campfire' | 'coals' | 'rainbow-spin' | 'icefire' | 'lava' | 'lightning' | 'autumn' | 'halo' | 'twinkle' | 'aurora' | 'sunset' | 'warm' | 'golden' | 'gentle' | 'meteor' | 'spark' | 'seawave' | 'oxygen' | 'color-preset' | 'fading' | 'breath' | 'meteor-shower' | 'ivory' | 'slant' | 'glowfall'
 
 const COALS_FRAME_MS = 24
+const FADING_FRAME_MS = 50
+const BREATH_FRAME_MS = 24
+const METEOR_SHOWER_FRAME_MS = 33
+const IVORY_FRAME_MS = 50
+const SLANT_FRAME_MS = 16
+const GLOWFALL_FRAME_MS = 50
 const LIGHTNING_FRAME_MS = 30
 const AUTUMN_FRAME_MS = 80
 const HALO_FRAME_MS = 50
@@ -220,6 +226,28 @@ const METEOR_COLORS: ByteRgb[] = [
   [30, 180, 150],
 ]
 
+const METEOR_SHOWER_COLORS: ByteRgb[] = [
+  [190, 225, 255],
+  [235, 248, 255],
+  [145, 195, 255],
+  [205, 235, 255],
+  [170, 210, 255],
+  [245, 250, 255],
+]
+
+const FADING_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 0, 0]],
+  [128, [0, 255, 0]],
+  [255, [0, 0, 255]],
+]
+
+const SLANT_COLORS: ByteRgb[] = [
+  [120, 70, 0],
+  [200, 150, 0],
+  [255, 210, 0],
+  [255, 220, 0],
+]
+
 const GENTLE_INDEX_MAP = [2, 1, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 11, 10, 9, 8, 7, 6, 5, 4, 3]
 
 function scriptEffectKindFor(name: string): ScriptEffectKind | null {
@@ -245,6 +273,12 @@ function scriptEffectKindFor(name: string): ScriptEffectKind | null {
     case 'spark': return 'spark'
     case 'seawave': return 'seawave'
     case 'oxygen': return 'oxygen'
+    case 'fading': return 'fading'
+    case 'breath': return 'breath'
+    case 'meteor shower': return 'meteor-shower'
+    case 'ivory': return 'ivory'
+    case 'slant': return 'slant'
+    case 'glowfall': return 'glowfall'
     case 'orange':
     case 'purple':
     case 'blue':
@@ -794,6 +828,228 @@ export class MeteorSim {
       const speed = randInt(1, 2)
       this.meteors.push({ col, color, len, speed, pos: -len })
     }
+    const colors: RGB[] = Array.from({ length: ZONE_COUNT }, () => [0, 0, 0] as RGB)
+    for (let index = 0; index < SIDE_ZONE_COUNT; index++) {
+      const cell = this.brightness[index]
+      colors[index] = [
+        Math.floor(Math.min(255, cell[0] * 255)) / 255,
+        Math.floor(Math.min(255, cell[1] * 255)) / 255,
+        Math.floor(Math.min(255, cell[2] * 255)) / 255,
+      ]
+    }
+    return colors
+  }
+}
+
+function wave01(t: number) {
+  // Normalized smooth wave used by the AiDot WaveForm.Wave helper (0..1).
+  return 0.5 - 0.5 * Math.cos(2 * Math.PI * t)
+}
+
+function triwave8(value: number) {
+  let i = Math.floor(value) & 0xFF
+  if (i & 0x80) i = 255 - i
+  return i << 1
+}
+
+function ease8InOutQuad(value: number) {
+  const i = value & 0xFF
+  let j = i
+  const high = (i & 0x80) !== 0
+  if (high) j = 255 - j
+  const jj = (j * j) >> 8
+  const jj2 = jj >> 1
+  return high ? 255 - jj2 : jj2
+}
+
+function quadratic8(value: number) {
+  // FastLED-style 8-bit quadratic wave used by WaveForm.Quadratic8.
+  return ease8InOutQuad(triwave8(value))
+}
+
+export function fadingFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Fading LScript (50 ms frames, default intensity 128).
+  const frameMs = Math.floor(elapsedMs / FADING_FRAME_MS) * FADING_FRAME_MS
+  const saw = mod(frameMs, 4000) / 4000
+  const wave = wave01(saw)
+  const brightness = 30 + wave * 128
+  const blendRatio = brightness / 255
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const pos = Math.floor((index * 255) / ZONE_COUNT)
+    const [r2, g2, b2] = paletteColorBytes(FADING_PALETTE, pos)
+    colors[index] = [
+      Math.floor(255 * blendRatio + r2 * (1 - blendRatio)) / 255,
+      Math.floor(0 * blendRatio + g2 * (1 - blendRatio)) / 255,
+      Math.floor(0 * blendRatio + b2 * (1 - blendRatio)) / 255,
+    ]
+  }
+  return colors
+}
+
+export function breathFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Breath LScript (24 ms frames, default speed 200).
+  const frameMs = Math.floor(elapsedMs / BREATH_FRAME_MS) * BREATH_FRAME_MS
+  const duration = 10000 - (200 * 9000) / 255
+  const v = Math.floor((frameMs * 255) / duration)
+  const bright = quadratic8(v & 0xFF)
+  const r = Math.floor((100 * bright) / 256) / 255
+  const g = Math.floor((255 * bright) / 256) / 255
+  const b = Math.floor((255 * bright) / 256) / 255
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) colors[index] = [r, g, b]
+  return colors
+}
+
+export function ivoryFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Ivory LScript (50 ms frames, 7 s cycle).
+  const frameMs = Math.floor(elapsedMs / IVORY_FRAME_MS) * IVORY_FRAME_MS
+  const t = mod(frameMs, 7000) / 7000
+  const wave = wave01(t)
+  const breath = 0.85 + wave * 0.15
+  const offset = (wave - 0.5) * (GRID_ROWS / 3)
+  const bot: ByteRgb = [255, 170, 10]
+  const mid: ByteRgb = [255, 200, 40]
+  const top: ByteRgb = [255, 205, 140]
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const row = index >= SIDE_ZONE_COUNT ? GRID_ROWS + 0.35 : GRID_ROWS - 1 - (index % GRID_ROWS)
+    const pos = (row + offset) / GRID_ROWS
+    let a: ByteRgb
+    let b: ByteRgb
+    let mixT: number
+    if (pos < 0.5) { a = bot; b = mid; mixT = pos * 2 } else { a = mid; b = top; mixT = (pos - 0.5) * 2 }
+    // Ivory's mix() calls smooth01 without clamping.
+    const s = mixT * mixT * (3 - 2 * mixT)
+    const r = Math.floor(a[0] + (b[0] - a[0]) * s)
+    const g = Math.floor(a[1] + (b[1] - a[1]) * s)
+    const bl = Math.floor(a[2] + (b[2] - a[2]) * s)
+    colors[index] = [
+      Math.floor(r * breath) / 255,
+      Math.floor(g * breath) / 255,
+      Math.floor(bl * breath) / 255,
+    ]
+  }
+  return colors
+}
+
+export function slantFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Slant LScript (16 ms frames, 8 s cycle).
+  const frameMs = Math.floor(elapsedMs / SLANT_FRAME_MS) * SLANT_FRAME_MS
+  const t = mod(frameMs, 8000) / 8000
+  const rise = t * 8
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    let row: number
+    let col: number
+    if (index >= SIDE_ZONE_COUNT) {
+      row = GRID_ROWS + 0.35
+      col = index - SIDE_ZONE_COUNT
+    } else {
+      col = Math.floor(index / GRID_ROWS)
+      row = GRID_ROWS - 1 - (index % GRID_ROWS)
+    }
+    const layer = rise + (row * 0.3 + col * 0.6)
+    colors[index] = fireplaceGradientColor(layer, SLANT_COLORS)
+  }
+  return colors
+}
+
+export function glowfallFrame(elapsedMs: number): RGB[] {
+  // Direct port of the AiDot Glowfall LScript (50 ms frames, 22 s cycle).
+  const frameMs = Math.floor(elapsedMs / GLOWFALL_FRAME_MS) * GLOWFALL_FRAME_MS
+  const t = mod(frameMs, 22000) / 22000
+  const phase = 0.5 - 0.5 * Math.cos(2 * Math.PI * t)
+  const c1: RGB = [255, 235, 90]
+  const c2: RGB = [255, 160, 50]
+  const c3: RGB = [255, 90, 25]
+  const center = (1 - smooth01(phase)) * GRID_ROWS
+  const radius = 2.8
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const baseRow = GRID_ROWS - 1 - (index % GRID_ROWS)
+    const fade = index / Math.max(1, ZONE_COUNT - 1)
+    const row = baseRow + fade * 0.6
+    const d = Math.abs(row - center)
+    if (d < radius) {
+      let k = 1 - d / radius
+      k = smooth01(k * 0.85)
+      let r: number
+      let g: number
+      let b: number
+      const mixChannel = (a: number, bb: number, tt: number) => a + (bb - a) * smooth01(tt)
+      if (phase < 0.5) {
+        const tt = phase * 2
+        r = mixChannel(c1[0], c2[0], tt); g = mixChannel(c1[1], c2[1], tt); b = mixChannel(c1[2], c2[2], tt)
+      } else {
+        const tt = (phase - 0.5) * 2
+        r = mixChannel(c2[0], c3[0], tt); g = mixChannel(c2[1], c3[1], tt); b = mixChannel(c2[2], c3[2], tt)
+      }
+      colors[index] = [
+        Math.floor(r * k) / 255,
+        Math.floor(g * k) / 255,
+        Math.floor(b * k) / 255,
+      ]
+    } else {
+      colors[index] = [0, 0, 0]
+    }
+  }
+  return colors
+}
+
+export class MeteorShowerSim {
+  private readonly brightness: number[][] = Array.from({ length: GRID_COLS * GRID_ROWS }, () => [0, 0, 0])
+  private readonly meteors: { col: number; color: ByteRgb; len: number; speed: number; pos: number }[] = []
+  private readonly decay = 0.85
+  private readonly normalMax = 8
+  private readonly burstMax = 24
+  private readonly normalSpawnChance = 0.18
+  private readonly burstSpawnChance = 0.72
+  private burstMode = false
+
+  private spawnMeteor() {
+    const maxMeteors = this.burstMode ? this.burstMax : this.normalMax
+    if (this.meteors.length >= maxMeteors) return
+    const col = randInt(0, GRID_COLS - 1)
+    const color = METEOR_SHOWER_COLORS[randInt(1, METEOR_SHOWER_COLORS.length) - 1]
+    const len = randInt(3, 5)
+    const speed = randInt(1, 2)
+    this.meteors.push({ col, color, len, speed, pos: -len })
+  }
+
+  tick(ptsMs: number): RGB[] {
+    // Direct port of the AiDot Meteor Shower LScript (33 ms frames, 7 s burst cycle).
+    const phase = mod(ptsMs, 7000) / 7000
+    this.burstMode = phase >= 4 / 7
+    for (const cell of this.brightness) {
+      cell[0] *= this.decay
+      cell[1] *= this.decay
+      cell[2] *= this.decay
+    }
+    let i = 0
+    while (i < this.meteors.length) {
+      const m = this.meteors[i]
+      m.pos += m.speed * 0.25
+      for (let j = 0; j < m.len; j++) {
+        const row = Math.floor(m.pos - j)
+        if (row >= 0 && row < GRID_ROWS) {
+          const index = m.col * GRID_ROWS + row
+          const fade = 1 - j / m.len
+          this.brightness[index][0] += m.color[0] * fade / 255
+          this.brightness[index][1] += m.color[1] * fade / 255
+          this.brightness[index][2] += m.color[2] * fade / 255
+        }
+      }
+      if (m.pos - m.len > GRID_ROWS) {
+        this.meteors[i] = this.meteors[this.meteors.length - 1]
+        this.meteors.pop()
+      } else {
+        i += 1
+      }
+    }
+    const maxMeteors = this.burstMode ? this.burstMax : this.normalMax
+    const spawnChance = this.burstMode ? this.burstSpawnChance : this.normalSpawnChance
+    if (Math.random() < spawnChance && this.meteors.length < maxMeteors) this.spawnMeteor()
     const colors: RGB[] = Array.from({ length: ZONE_COUNT }, () => [0, 0, 0] as RGB)
     for (let index = 0; index < SIDE_ZONE_COUNT; index++) {
       const cell = this.brightness[index]
@@ -1723,6 +1979,7 @@ export default function LightPreview3D(props: Props) {
     let lightningSim: LightningSim | null = null
     let gentleSim: GentleSim | null = null
     let meteorSim: MeteorSim | null = null
+    let meteorShowerSim: MeteorShowerSim | null = null
     let scriptMs = 0
     let scriptAccumulator = 0
     let scriptColors: RGB[] | null = null
@@ -1804,6 +2061,7 @@ export default function LightPreview3D(props: Props) {
         lightningSim = effectScriptKind === 'lightning' ? new LightningSim() : null
         gentleSim = effectScriptKind === 'gentle' ? new GentleSim() : null
         meteorSim = effectScriptKind === 'meteor' ? new MeteorSim() : null
+        meteorShowerSim = effectScriptKind === 'meteor-shower' ? new MeteorShowerSim() : null
         scriptMs = 0
         scriptAccumulator = 0
         scriptColors = null
@@ -1854,6 +2112,21 @@ export default function LightPreview3D(props: Props) {
         } else if (effectScriptKind === 'oxygen') {
           fireflyFrameCurrent = null
           colors = oxygenFrame(elapsedMs)
+        } else if (effectScriptKind === 'fading') {
+          fireflyFrameCurrent = null
+          colors = fadingFrame(elapsedMs)
+        } else if (effectScriptKind === 'breath') {
+          fireflyFrameCurrent = null
+          colors = breathFrame(elapsedMs)
+        } else if (effectScriptKind === 'ivory') {
+          fireflyFrameCurrent = null
+          colors = ivoryFrame(elapsedMs)
+        } else if (effectScriptKind === 'slant') {
+          fireflyFrameCurrent = null
+          colors = slantFrame(elapsedMs)
+        } else if (effectScriptKind === 'glowfall') {
+          fireflyFrameCurrent = null
+          colors = glowfallFrame(elapsedMs)
         } else if (effectScriptKind === 'color-preset') {
           fireflyFrameCurrent = null
           colors = colorPresetFrame(effectName)
@@ -1950,6 +2223,22 @@ export default function LightPreview3D(props: Props) {
               }
               if (steps === 4) scriptAccumulator = 0
             }
+          } else if (effectScriptKind === 'meteor-shower' && meteorShowerSim) {
+            if (!scriptColors) {
+              scriptMs = 0
+              scriptColors = meteorShowerSim.tick(0)
+              scriptAccumulator = 0
+            } else {
+              scriptAccumulator += dt * 1000
+              let steps = 0
+              while (scriptAccumulator >= METEOR_SHOWER_FRAME_MS && steps < 4) {
+                scriptAccumulator -= METEOR_SHOWER_FRAME_MS
+                scriptMs += METEOR_SHOWER_FRAME_MS
+                scriptColors = meteorShowerSim.tick(scriptMs)
+                steps++
+              }
+              if (steps === 4) scriptAccumulator = 0
+            }
           }
           colors = scriptColors
         }
@@ -2037,6 +2326,7 @@ export default function LightPreview3D(props: Props) {
         lightningSim = null
         gentleSim = null
         meteorSim = null
+        meteorShowerSim = null
         scriptColors = null
         topCap.visible = false
       }
