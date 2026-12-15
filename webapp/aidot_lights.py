@@ -425,16 +425,23 @@ class LightManager:
         previous = self._last_status.get(dev_id)
         current = self._status_key(status)
         self._last_status[dev_id] = current
-        if effect:
-            self._modes[dev_id] = "effect"
+        if previous is None:
+            if effect:
+                self._modes[dev_id] = "effect"
             return
-        if previous is not None:
-            if current[1] != previous[1]:
-                self._modes[dev_id] = "color"
-            elif current[2] != previous[2]:
-                self._modes[dev_id] = "white"
-            elif previous[3] and not effect and self._modes.get(dev_id) == "effect":
-                self._modes[dev_id] = "white"
+        rgbw_changed = current[1] != previous[1]
+        cct_changed = current[2] != previous[2]
+        effect_changed = current[3] != previous[3]
+        if effect_changed and effect:
+            self._modes[dev_id] = "effect"
+        elif rgbw_changed:
+            self._modes[dev_id] = "color"
+        elif cct_changed:
+            self._modes[dev_id] = "white"
+        elif effect and self._modes.get(dev_id) not in ("color", "white"):
+            self._modes[dev_id] = "effect"
+        elif effect_changed:
+            self._modes[dev_id] = "white"
 
     def _status_callback(self, dev_id: str):
         def changed(status: Any = None) -> None:
@@ -555,7 +562,7 @@ class LightManager:
             "supports_color": bool(getattr(info, "enable_rgbw", False)),
             "supports_cct": bool(getattr(info, "enable_cct", False)),
             "effect": getattr(status, "effect", "") or "",
-            "mode": "effect" if (getattr(status, "effect", "") or "") else (self._modes.get(dev_id) or "white"),
+            "mode": self._modes.get(dev_id) or ("effect" if (getattr(status, "effect", "") or "") else "white"),
             "effects": list(getattr(info, "preset_names", []) or []),
             "ip": getattr(device_client, "_ip_address", "") or "",
             "manual_ip": ips.get(dev_id, "") or "",
