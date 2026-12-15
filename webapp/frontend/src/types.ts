@@ -58,6 +58,59 @@ export interface Settings {
   notify_on_connection_lost: boolean
   ha_entity_filter: string
   app_password_set: boolean
+  aidot_username: string
+  aidot_password_set: boolean
+  aidot_country: string
+}
+
+export interface LightAction {
+  on: boolean
+  brightness?: number | null
+  cct?: number | null
+  rgbw?: number[] | null
+  effect?: string | null
+}
+
+export interface LightSchedule {
+  id?: string
+  enabled: boolean
+  time: string
+  days: number[]
+  action: LightAction
+}
+
+export interface Light {
+  id: string
+  name: string
+  model: string
+  online: boolean
+  on: boolean
+  brightness: number
+  cct: number
+  cct_min: number
+  cct_max: number
+  rgbw: number[]
+  supports_color: boolean
+  supports_cct: boolean
+  effect: string
+  effects: string[]
+  ip: string
+  manual_ip: string
+  schedules: LightSchedule[]
+  triggers: { motion: boolean; ding: boolean }
+}
+
+export interface LightsState {
+  configured: boolean
+  status: string
+  error: string
+  lights: Light[]
+}
+
+export interface AidotCountry {
+  id: string
+  name: string
+  region: string
 }
 
 export interface Status {

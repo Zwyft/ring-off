@@ -36,6 +36,7 @@ Other Ring cameras that work with [ring-mqtt](https://github.com/tsightler/ring-
 - **Device status** — battery level and WiFi signal for cameras; WiFi signal for chimes
 - **Ring login in the UI** — OAuth2 with 2FA support, no manual config file editing
 - **Home Assistant panel** — browse Ring-related HA entities directly from the dashboard
+- **Linkind / AiDot lights** — control Linkind bulbs from the same dashboard: power, brightness, white temperature, colour, AiDot effect presets (including Flame), schedules, and turn-on triggers for Ring motion and doorbell events
 - **NAS-ready** — point the recordings folder at your NAS with a two-line override
 - **Works on phones** — responsive layout with a bottom navigation bar
 - **Multi-arch Docker images** — runs on x86-64 and Raspberry Pi (arm64)
@@ -255,6 +256,8 @@ These are worth knowing if you deviate from the default compose setup:
 | App password | — | Protect the dashboard with a bcrypt password |
 | Home Assistant URL / token | — | Enables the HA panel |
 | HA entity filter | `ring, doorbell` | Comma-separated terms matched against entity IDs and friendly names |
+| AiDot e-mail / password / country | — | Linkind / AiDot account, used to read your lights and their effect presets |
+| Light schedules, Ring triggers, IP | — | Per light, in the **Auto** tab on its dashboard card |
 | Cameras | all shown | Rename cameras or hide them from the dashboard |
 
 Settings are stored in `data/webapp/settings.json` and take effect immediately — no restart needed.
@@ -405,6 +408,25 @@ docker compose up -d
 4. Paste the token and save
 
 The **HA** panel in the sidebar (bottom bar on phones) then lists matching entities from your HA instance. By default it matches `ring` and `doorbell`; adjust **HA entity filter** in Settings if your entities are named differently, e.g. in another language.
+
+---
+
+## Linkind / AiDot Lights
+
+Ring Off can show your Linkind Wi-Fi bulbs (the ones set up in the AiDot app) on the dashboard.
+
+1. Open **Settings** and scroll to **Linkind / AiDot Lights**
+2. Enter the e-mail, password and country of your AiDot account and save
+3. The lights appear in a **Lights** section on the dashboard
+
+The dashboard card controls power, brightness, white temperature and colour. The **Effects** tab lists the presets from your AiDot account, including the **Flame** effects, and the **Auto** tab holds schedules (turn on or off at a set time on chosen days), two Ring triggers (turn on when the doorbell rings or motion is detected) and a manual IP address per light.
+
+How it works:
+
+- The AiDot cloud is used only to sign in and read the light list, local keys and effect presets. Power, brightness, colour and white temperature go directly to the bulb on your local network (TCP port 10000), the same way Home Assistant's AiDot integration does.
+- **Flame** and other effect presets are started through the same AiDot cloud command the phone app uses, because the effect scripts live in the AiDot cloud. The app's custom flame sliders, DIY editor and music sync are not available here.
+- Schedules run inside Ring Off (the `TZ` timezone applies). They are not written back to the AiDot app.
+- If a bulb shows **Offline** although your Wi-Fi is fine, the webapp container may not be able to reach the bulb's address from the AiDot cloud. Open the light's **Auto → Connection** tab and enter the bulb's IP address from your router. The container must be on the same network as the bulb (the default Docker bridge network reaches LAN addresses through NAT; UDP broadcast discovery does not cross it, so the manual IP is the reliable option).
 
 ---
 

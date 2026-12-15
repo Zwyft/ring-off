@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { Settings, RefreshCw, Wifi, WifiOff, Bell, PersonStanding, Video, X, Home } from 'lucide-react'
+import { Settings, RefreshCw, Wifi, WifiOff, Bell, PersonStanding, Video, X, Home, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Separator } from '@/components/ui/separator'
 import CameraCard, { VideoPlayer } from '@/components/CameraCard'
 import { useAspect } from '@/lib/aspect'
 import ChimeCard from '@/components/ChimeCard'
+import LightCard from '@/components/LightCard'
 import EventsFeed from '@/components/EventsFeed'
 import HAPanel from '@/components/HAPanel'
 import RecordingsPanel from '@/components/RecordingsPanel'
@@ -50,7 +51,7 @@ export default function Dashboard() {
   }
   const toastTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
 
-  const { events, deviceStates, connected } = useEvents((ev) => {
+  const { events, deviceStates, connected, lights } = useEvents((ev) => {
     const camera = cameras.find(c => c.id === ev.device_id || c.stream === ev.device_id || c.device_id === ev.device_id)
     const toast: Toast = { id: ev.id, event: ev, camera }
     setToasts(t => [toast, ...t].slice(0, 5))
@@ -134,6 +135,36 @@ export default function Dashboard() {
                   deviceState={cameraDeviceState(cam)}
                 />
               ))}
+            </div>
+          )}
+
+          {/* Lights section (Linkind / AiDot) */}
+          {lights && lights.configured && (
+            <div className="mt-8">
+              <div className="mb-4 flex items-center justify-between">
+                <h2 className="font-semibold text-sm text-muted-foreground uppercase tracking-widest">Lights</h2>
+                <span className="text-xs text-muted-foreground">{lights.lights.length} device{lights.lights.length !== 1 ? 's' : ''}</span>
+              </div>
+              {lights.status === 'connecting' ? (
+                <div className="rounded-xl border border-border bg-card p-4 flex items-center gap-2 text-sm text-muted-foreground max-w-2xl">
+                  <Loader2 className="h-4 w-4 animate-spin" /> Connecting to AiDot…
+                </div>
+              ) : lights.status === 'error' ? (
+                <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-4 max-w-2xl">
+                  <p className="text-sm text-destructive">{lights.error || 'Could not connect to the AiDot cloud.'}</p>
+                  <p className="text-xs text-muted-foreground mt-1">Check your AiDot account in Settings.</p>
+                </div>
+              ) : lights.lights.length === 0 ? (
+                <div className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground max-w-2xl">
+                  No Linkind lights with local control found in this AiDot account.
+                </div>
+              ) : (
+                <div className={CAMERA_GRID}>
+                  {lights.lights.map(light => (
+                    <LightCard key={light.id} light={light} />
+                  ))}
+                </div>
+              )}
             </div>
           )}
 

@@ -9,7 +9,7 @@ import { Separator } from '@/components/ui/separator'
 import { Badge } from '@/components/ui/badge'
 import CameraEditor from '@/components/CameraEditor'
 import { api } from '@/lib/api'
-import type { Settings } from '@/types'
+import type { AidotCountry, Settings } from '@/types'
 
 interface Props {
   open: boolean
@@ -21,6 +21,8 @@ export default function SettingsSheet({ open, onOpenChange, onCamerasChanged }: 
   const [settings, setSettings] = useState<Settings | null>(null)
   const [haUrl, setHaUrl] = useState('')
   const [haToken, setHaToken] = useState('')
+  const [aidotPassword, setAidotPassword] = useState('')
+  const [countries, setCountries] = useState<AidotCountry[]>([])
   const [newPassword, setNewPassword] = useState('')
   const [currentPassword, setCurrentPassword] = useState('')
   const [pwError, setPwError] = useState('')
@@ -36,6 +38,9 @@ export default function SettingsSheet({ open, onOpenChange, onCamerasChanged }: 
       setSettings(s)
       setHaUrl(s.ha_url)
     })
+    api.get<AidotCountry[]>('/api/lights/countries')
+      .then(setCountries)
+      .catch(() => setCountries([]))
   }, [open])
 
   async function save() {
@@ -56,7 +61,14 @@ export default function SettingsSheet({ open, onOpenChange, onCamerasChanged }: 
         low_battery_threshold:     settings.low_battery_threshold,
         notify_on_connection_lost: settings.notify_on_connection_lost,
         ha_entity_filter:          settings.ha_entity_filter,
+        aidot_username:            settings.aidot_username,
+        aidot_password:            aidotPassword || undefined,
+        aidot_country:             settings.aidot_country,
       })
+      if (aidotPassword) {
+        setSettings(s => s ? { ...s, aidot_password_set: true } : s)
+        setAidotPassword('')
+      }
       setSaved(true)
       setTimeout(() => setSaved(false), 2000)
     } catch (e) {
@@ -91,6 +103,14 @@ export default function SettingsSheet({ open, onOpenChange, onCamerasChanged }: 
 
   const toggle = (key: 'record_motion' | 'record_ding' | 'notify_on_motion' | 'notify_on_ding' | 'notify_on_low_battery' | 'notify_on_connection_lost', val: boolean) =>
     setSettings(s => s ? { ...s, [key]: val } : s)
+
+  const currentCountry = settings?.aidot_country || 'US'
+  const baseCountries = countries.length
+    ? countries
+    : [{ id: 'US', name: 'United States', region: 'US' }]
+  const countryOptions = baseCountries.some(c => c.id === currentCountry)
+    ? baseCountries
+    : [{ id: currentCountry, name: currentCountry, region: '' }, ...baseCountries]
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -128,6 +148,65 @@ export default function SettingsSheet({ open, onOpenChange, onCamerasChanged }: 
               Rename a camera or hide it from the dashboard. Changes apply immediately — no restart, no re-running setup.
             </p>
             {open && <CameraEditor confirmInline onSaved={onCamerasChanged} />}
+          </div>
+
+          <Separator />
+
+          {/* Linkind / AiDot lights */}
+          <div className="space-y-3">
+            <h3 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Linkind / AiDot Lights</h3>
+            <p className="text-xs text-muted-foreground">
+              Sign in with your AiDot app account (the app that controls your Linkind bulb).
+              Ring Off reads your lights and their effects — including Flame — from the AiDot cloud,
+              then controls them on your local network and shows them on the dashboard.
+            </p>
+
+            <div className="space-y-2">
+              <Label htmlFor="aidot-user">E-mail</Label>
+              <Input
+                id="aidot-user"
+                type="email"
+                autoComplete="username"
+                placeholder="you@example.com"
+                value={settings?.aidot_username ?? ''}
+                onChange={e => setSettings(s => s ? { ...s, aidot_username: e.target.value } : s)}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="aidot-password">Password</Label>
+              <Input
+                id="aidot-password"
+                type="password"
+                autoComplete="current-password"
+                placeholder={settings?.aidot_password_set ? '(saved — enter new to update)' : 'AiDot account password'}
+                value={aidotPassword}
+                onChange={e => setAidotPassword(e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="aidot-country">Country</Label>
+              <select
+                id="aidot-country"
+                value={currentCountry}
+                onChange={e => setSettings(s => s ? { ...s, aidot_country: e.target.value } : s)}
+                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {countryOptions.map(c => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+              <p className="text-xs text-muted-foreground">
+                The country you chose when you created the AiDot account.
+              </p>
+            </div>
+
+            {settings?.aidot_username && settings?.aidot_password_set && (
+              <p className="text-xs text-emerald-400">
+                Account saved. Your lights appear on the dashboard. If one shows offline, set its IP address under Auto → Connection.
+              </p>
+            )}
           </div>
 
           <Separator />

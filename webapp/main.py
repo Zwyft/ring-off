@@ -45,6 +45,10 @@ import paho.mqtt.client as mqtt
 from ring_doorbell import Auth, Requires2FAError
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from aidot_lights import (
+    LightManager, LightError, normalize_schedule, supported_countries, valid_ip,
+)
+
 # ── Config ────────────────────────────────────────────────────────────────────
 
 RING_MQTT_CONFIG  = Path(os.getenv("RING_MQTT_CONFIG",  "/ring-mqtt-data/config.json"))
@@ -137,6 +141,13 @@ SETTINGS_DEFAULTS: dict = {
     "ha_entity_filter":          "",   # comma-separated match terms, blank = ring,doorbell
     "camera_names":              {},   # device_id → friendly name
     "disabled_cameras":          [],   # device_ids the user chose not to show
+    # Linkind / AiDot lights
+    "aidot_username":            "",
+    "aidot_password":            "",
+    "aidot_country":             "US",
+    "light_schedules":           {},   # device_id → [schedule, ...]
+    "light_triggers":            {},   # device_id → {"motion": bool, "ding": bool}
+    "light_ips":                 {},   # device_id → manual local IP override
 }
 
 
@@ -354,6 +365,10 @@ async def broadcast(message: dict) -> None:
     # difference_update, not `-=`: an augmented assignment would rebind
     # ws_clients as a function local and raise UnboundLocalError on the loop above.
     ws_clients.difference_update(dead)
+
+# Linkind / AiDot lights. Created here so routes can reach it; started and
+# stopped by the lifespan.
+lights = LightManager(load_settings, broadcast)
 
 # ── Push notifications ────────────────────────────────────────────────────────
 
@@ -783,6 +798,7 @@ def setup_mqtt() -> mqtt.Client:
                     save_events()
                     schedule(broadcast({"type": "event", "data": event}))
                     schedule(send_notification(event))
+                    schedule(lights.on_ring_event(kind))
 
                     # Auto-discover new cameras
                     _check_auto_discovery(device_id)
@@ -914,7 +930,9 @@ async def lifespan(app: FastAPI):
     load_events()
     load_snapshots()
     app.state.mqtt = setup_mqtt()
+    await lights.start()
     yield
+    await lights.stop()
     app.state.mqtt.loop_stop()
 
 
@@ -945,6 +963,36 @@ class SettingsRequest(BaseModel):
     low_battery_threshold: int = 20
     notify_on_connection_lost: bool = True
     ha_entity_filter: str = ""
+    aidot_username: str | None = None
+    aidot_password: str | None = None
+    aidot_country: str | None = None
+
+class LightCommandRequest(BaseModel):
+    power: bool | None = None
+    brightness: int | None = None       # 1-100 %
+    cct: int | None = None              # Kelvin
+    rgbw: list[int] | None = None       # [r, g, b, w], 0-255 each
+    effect: str | None = None
+
+class LightAction(BaseModel):
+    on: bool = True
+    brightness: int | None = None
+    cct: int | None = None
+    rgbw: list[int] | None = None
+    effect: str | None = None
+
+class LightSchedule(BaseModel):
+    id: str | None = None
+    enabled: bool = True
+    time: str
+    days: list[int] = [0, 1, 2, 3, 4, 5, 6]
+    action: LightAction
+
+class LightConfigRequest(BaseModel):
+    ip: str | None = None
+    schedules: list[LightSchedule] | None = None
+    motion: bool | None = None
+    ding: bool | None = None
 
 class TestNotificationRequest(BaseModel):
     notify_url: str = ""
@@ -1388,6 +1436,92 @@ async def get_cameras():
     except Exception:
         return []
 
+# ── Linkind / AiDot lights ────────────────────────────────────────────────────
+
+@app.get("/api/lights")
+async def get_lights():
+    return lights.snapshot()
+
+
+@app.get("/api/lights/countries")
+async def get_light_countries():
+    return supported_countries()
+
+
+@app.post("/api/lights/reload")
+async def reload_lights():
+    schedule(lights.reload(force=True))
+    return {"success": True}
+
+
+@app.post("/api/lights/{device_id}/command")
+async def light_command(device_id: str, req: LightCommandRequest):
+    if req.power is False and any(v is not None for v in (
+            req.brightness, req.cct, req.rgbw, req.effect)):
+        raise HTTPException(400, "Power off cannot be combined with other settings")
+    try:
+        state = await lights.command(
+            device_id,
+            power=req.power,
+            brightness=req.brightness,
+            cct=req.cct,
+            rgbw=req.rgbw,
+            effect=req.effect,
+        )
+    except KeyError:
+        raise HTTPException(404, "Unknown light")
+    except LightError as e:
+        raise HTTPException(400, str(e))
+    return {"success": True, "light": state}
+
+
+@app.post("/api/lights/{device_id}/config")
+async def configure_light(device_id: str, req: LightConfigRequest):
+    """Save a light's manual IP, schedules and Ring triggers, then return state."""
+    if not lights.has_light(device_id):
+        raise HTTPException(404, "Unknown light")
+    settings = load_settings()
+
+    if req.ip is not None:
+        ip = req.ip.strip()
+        if ip and not valid_ip(ip):
+            raise HTTPException(400, "Invalid IP address")
+        ips = dict(settings.get("light_ips") or {})
+        if ip:
+            ips[device_id] = ip
+        else:
+            ips.pop(device_id, None)
+        settings["light_ips"] = ips
+
+    if req.schedules is not None:
+        try:
+            normalized = [normalize_schedule(s.model_dump()) for s in req.schedules]
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        ids = [s["id"] for s in normalized]
+        if len(set(ids)) != len(ids):
+            raise HTTPException(400, "Schedule ids must be unique")
+        schedule_map = dict(settings.get("light_schedules") or {})
+        schedule_map[device_id] = normalized
+        settings["light_schedules"] = schedule_map
+
+    if req.motion is not None or req.ding is not None:
+        triggers_all = {k: dict(v) for k, v in (settings.get("light_triggers") or {}).items()}
+        current = {"motion": False, "ding": False, **triggers_all.get(device_id, {})}
+        if req.motion is not None:
+            current["motion"] = bool(req.motion)
+        if req.ding is not None:
+            current["ding"] = bool(req.ding)
+        triggers_all[device_id] = current
+        settings["light_triggers"] = triggers_all
+
+    save_settings(settings)
+    if req.ip is not None:
+        await lights.set_ip(device_id, (settings.get("light_ips") or {}).get(device_id, ""))
+    snapshot = lights.snapshot()
+    await broadcast({"type": "lights", "data": snapshot})
+    return snapshot
+
 # ── Snapshot ──────────────────────────────────────────────────────────────────
 
 @app.get("/api/snapshot/{device_id}")
@@ -1429,6 +1563,9 @@ async def get_settings():
         "notify_on_connection_lost": s.get("notify_on_connection_lost", True),
         "ha_entity_filter": s.get("ha_entity_filter", ""),
         "app_password_set": bool(s.get("app_password_hash")),
+        "aidot_username":           s.get("aidot_username", ""),
+        "aidot_password_set":       bool(s.get("aidot_password")),
+        "aidot_country":            s.get("aidot_country", "US"),
     }
 
 
@@ -1451,7 +1588,22 @@ async def save_settings_route(req: SettingsRequest):
         "notify_on_connection_lost": req.notify_on_connection_lost,
         "ha_entity_filter":          req.ha_entity_filter,
     }
+    lights_changed = False
+    if req.aidot_username is not None:
+        username = req.aidot_username.strip()
+        lights_changed |= username != current.get("aidot_username", "")
+        updated["aidot_username"] = username
+    if req.aidot_password:
+        updated["aidot_password"] = req.aidot_password
+        lights_changed = True
+    if req.aidot_country is not None:
+        country = req.aidot_country.strip().upper() or "US"
+        lights_changed |= country != current.get("aidot_country", "US")
+        updated["aidot_country"] = country
     save_settings(updated)
+    if lights_changed:
+        # Reconnect in the background: the AiDot cloud can take a few seconds.
+        schedule(lights.reload())
     return {"success": True}
 
 
@@ -1940,6 +2092,7 @@ async def events_ws(websocket: WebSocket):
     ws_clients.add(websocket)
     await websocket.send_json({"type": "history", "data": events})
     await websocket.send_json({"type": "device_states", "data": device_states})
+    await websocket.send_json({"type": "lights", "data": lights.snapshot()})
     try:
         while True:
             await websocket.receive_text()  # keep-alive

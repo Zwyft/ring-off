@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import type { DeviceStates, RingEvent } from '@/types'
+import { api } from '@/lib/api'
+import type { DeviceStates, LightsState, RingEvent } from '@/types'
 
 export function useEvents(onNewEvent?: (e: RingEvent) => void) {
   const [events, setEvents] = useState<RingEvent[]>([])
   const [deviceStates, setDeviceStates] = useState<DeviceStates>({})
+  const [lights, setLights] = useState<LightsState | null>(null)
   const [connected, setConnected] = useState(false)
   const cbRef = useRef(onNewEvent)
   cbRef.current = onNewEvent
@@ -34,6 +36,8 @@ export function useEvents(onNewEvent?: (e: RingEvent) => void) {
           setDeviceStates(msg.data)
         } else if (msg.type === 'device_state') {
           setDeviceStates(prev => ({ ...prev, [msg.device_id]: msg.data }))
+        } else if (msg.type === 'lights') {
+          setLights(msg.data)
         }
       }
 
@@ -58,5 +62,11 @@ export function useEvents(onNewEvent?: (e: RingEvent) => void) {
     }
   }, [])
 
-  return { events, deviceStates, connected }
+  // The WebSocket pushes light changes, but a REST read covers a slow or
+  // reconnecting socket and gives the dashboard its first state at once.
+  useEffect(() => {
+    api.get<LightsState>('/api/lights').then(setLights).catch(() => {})
+  }, [])
+
+  return { events, deviceStates, connected, lights }
 }
