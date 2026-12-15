@@ -8,6 +8,9 @@ config/go2rtc.yaml
 # Local Compose changes (NAS paths, extra ports …) — see docker-compose.override.yml.example
 docker-compose.override.yml
 
+# TLS certificates for the optional HTTPS service
+certs/
+
 # Runtime data (created automatically on first run)
 data/
 

@@ -37,6 +37,17 @@ services:
   #   environment:
   #     - STREAM_WAKE_TIMEOUT=90
 
+  # ── HTTPS for two-way talk with your own certificate ────────────────────────
+  # Save the certificate and key in certs/, then run:
+  #   docker compose --profile https up -d
+  # caddy:
+  #   command: ["run", "--config", "/etc/caddy/Caddyfile.cert", "--adapter", "caddyfile"]
+  #   volumes:
+  #     - ./certs/cert.pem:/certs/cert.pem:ro
+  #     - ./certs/key.pem:/certs/key.pem:ro
+  #   environment:
+  #     - RING_OFF_HTTPS_HOST=my-host.example.com
+
   # ── WebRTC behind a reverse proxy on another machine ────────────────────────
   # webapp:
   #   environment:

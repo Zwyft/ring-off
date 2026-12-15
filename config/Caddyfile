@@ -1,0 +1,14 @@
+# HTTPS front end for Ring Off, using Caddy's local certificate authority.
+#
+#   RING_OFF_HTTPS_HOST=192.168.1.20 docker compose --profile https up -d
+#
+# RING_OFF_HTTPS_HOST must match the host name or IP in the browser URL.
+# Install the local root CA on every device that opens the dashboard:
+#   data/caddy/caddy/pki/authorities/local/root.crt
+#
+# For a certificate from Tailscale or another CA, use Caddyfile.cert instead.
+
+https://{$RING_OFF_HTTPS_HOST:localhost}:8443 {
+    tls internal
+    reverse_proxy webapp:8080
+}

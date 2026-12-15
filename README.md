@@ -145,6 +145,43 @@ Afterwards, **Settings → Cameras** lets you rename a camera or hide it from th
 
 ---
 
+## HTTPS and two-way talk
+
+Browsers only allow microphone access over HTTPS or localhost. The dashboard keeps its HTTP port 8080; an optional Caddy service adds HTTPS on port 8443.
+
+**Local certificate (no domain needed):**
+
+```bash
+RING_OFF_HTTPS_HOST=192.168.1.20 docker compose --profile https up -d
+```
+
+Replace the IP with the address you type in the browser (use `localhost` on the same machine). Install the root certificate `data/caddy/caddy/pki/authorities/local/root.crt` on each device that opens the dashboard, then open `https://192.168.1.20:8443`. The first start creates the certificate.
+
+**Trusted certificate (for example Tailscale):**
+
+Get a certificate for the host name, save it at `certs/cert.pem` and `certs/key.pem`, then add this to `docker-compose.override.yml`:
+
+```yaml
+services:
+  caddy:
+    command: ["run", "--config", "/etc/caddy/Caddyfile.cert", "--adapter", "caddyfile"]
+    volumes:
+      - ./certs/cert.pem:/certs/cert.pem:ro
+      - ./certs/key.pem:/certs/key.pem:ro
+    environment:
+      - RING_OFF_HTTPS_HOST=my-host.example.com
+```
+
+Start it with `docker compose --profile https up -d` and open `https://my-host.example.com:8443`. With Tailscale, create the files with:
+
+```bash
+tailscale cert --cert-file cert.pem --key-file key.pem my-host.tailnet.ts.net
+```
+
+WebRTC media still connects directly to port 8555 on the host name used for the HTTPS page. If that name does not resolve to the Docker host, set `WEBRTC_CANDIDATE_HOST` on the webapp.
+
+---
+
 ## Updating
 
 ```bash

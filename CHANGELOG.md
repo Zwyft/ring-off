@@ -9,8 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Doorbell answer card** — the dashboard now shows the Front Door snapshot, a live view button, two-way talk, and a link to the latest doorbell recording. Two-way talk uses go2rtc's Ring source with a return-audio channel. Browsers only allow microphone access over HTTPS or localhost, so the card says so when the page is opened over plain HTTP.
+- **Optional HTTPS front end** — an optional Caddy service (`docker compose --profile https up -d`) adds HTTPS on port 8443. It uses a local certificate authority by default, or a certificate you mount (for example from Tailscale). This gives browsers a secure page for two-way talk without replacing the HTTP port.
 
 ### Fixed
+- **Two-way talk keeps ring-mqtt's token** — go2rtc may refresh the Ring token in memory, but its copy lacks ring-mqtt's push-notification data. Ring Off never writes that copy back to `ring-state.json`, so ring-mqtt keeps its saved token and push notifications.
 - **Live updates stopped after a restart** — app sessions lived only in memory, so every container restart invalidated open tabs. `/ws/events` then refused the old cookie with 403 and the tab retried forever. Sessions are now stored next to `settings.json` as hashes and restored on start. The dashboard shows *Reconnecting…* with a retry button, and *Session expired* with a sign-in button instead of retrying a refused session.
 
 ## [1.4.2] - 2026-11-16

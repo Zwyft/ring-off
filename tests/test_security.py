@@ -94,7 +94,8 @@ def test_talk_creates_a_go2rtc_ring_stream(app, monkeypatch):
     app.GO2RTC_CONFIG.parent.mkdir(parents=True, exist_ok=True)
     app.GO2RTC_CONFIG.write_text("streams:\n  front_door: rtsp://ring-mqtt:8554/abc_live\n")
     app.RING_MQTT_STATE.parent.mkdir(parents=True, exist_ok=True)
-    app.RING_MQTT_STATE.write_text(json.dumps({"ring_token": "token"}))
+    saved_state = {"ring_token": "token", "pnc": {"keep": "push-config"}}
+    app.RING_MQTT_STATE.write_text(json.dumps(saved_state))
 
     seen = {}
 
@@ -122,7 +123,7 @@ def test_talk_creates_a_go2rtc_ring_stream(app, monkeypatch):
             if url.endswith("/api/ring"):
                 return FakeResponse({"sources": [{
                     "name": "Front Door",
-                    "url": "ring:?camera_id=800148992&device_id=abc&refresh_token=token",
+                    "url": "ring:?camera_id=800148992&device_id=abc&refresh_token=refreshed-by-go2rtc",
                 }]})
             return FakeResponse({"talk_front_door": {}})
 
@@ -134,7 +135,10 @@ def test_talk_creates_a_go2rtc_ring_stream(app, monkeypatch):
     assert seen["delete"][1]["src"] == "talk_front_door"
     assert seen["put"][1]["name"] == "talk_front_door"
     assert "camera_id=800148992" in seen["put"][1]["src"]
-    assert "refresh_token=token" in seen["put"][1]["src"]
+    assert "refresh_token=refreshed-by-go2rtc" in seen["put"][1]["src"]
+    # go2rtc may rotate the token, but ring-mqtt owns the saved token and its
+    # push-notification data. Talk must leave that file untouched.
+    assert json.loads(app.RING_MQTT_STATE.read_text()) == saved_state
 
 
 def test_video_proxy_encodes_the_source(app, monkeypatch):

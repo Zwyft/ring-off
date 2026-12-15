@@ -117,6 +117,29 @@ services:
         condition: service_healthy
         required: false
 
+  # ── Optional: HTTPS for two-way talk ──────────────────────────────────────
+  # Browsers only allow the microphone over HTTPS or localhost. This reverse
+  # proxy adds HTTPS on port 8443 and keeps the existing HTTP port working.
+  # Start it with `docker compose --profile https up -d`.
+  caddy:
+    image: caddy:2-alpine
+    container_name: ring-caddy
+    restart: unless-stopped
+    profiles: ["https"]
+    ports:
+      - "${HTTPS_PORT:-8443}:8443"
+    volumes:
+      - ./config:/etc/caddy:ro
+      - ./data/caddy:/data
+      - ./data/caddy-config:/config
+    environment:
+      # Must match the host name or IP in the browser URL. Caddy uses it in the
+      # certificate. The default, localhost, covers the same machine only.
+      - RING_OFF_HTTPS_HOST=${RING_OFF_HTTPS_HOST:-localhost}
+    depends_on:
+      webapp:
+        condition: service_started
+
   # ── Optional: local video recording ───────────────────────────────────────
   # Remove or comment out this service if you don't want clips saved locally.
   recorder:

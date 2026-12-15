@@ -1597,6 +1597,10 @@ async def prepare_camera_talk(device_id: str):
     ring-mqtt's RTSP stream is receive-only. go2rtc's native Ring source has a
     backchannel, so two-way talk uses a separate stream. The source is kept in
     go2rtc memory only: the refresh token must not be written to go2rtc.yaml.
+
+    ring-mqtt owns the saved token and its push-notification data. go2rtc's
+    discovery call may return a refreshed token, but that token is used only by
+    the in-memory talk stream and is never written back to ring-state.json.
     """
     stream = next((name for name, dev in go2rtc_streams().items()
                    if dev == device_id), None)

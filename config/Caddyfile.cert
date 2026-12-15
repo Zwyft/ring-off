@@ -1,0 +1,15 @@
+# HTTPS front end for Ring Off, using a certificate you provide.
+#
+# Mount the certificate and key at /certs/cert.pem and /certs/key.pem, set
+# RING_OFF_HTTPS_HOST to a name covered by the certificate, and start Caddy
+# with this file instead of Caddyfile:
+#
+#   command: ["run", "--config", "/etc/caddy/Caddyfile.cert", "--adapter", "caddyfile"]
+#
+# With Tailscale:
+#   tailscale cert --cert-file cert.pem --key-file key.pem <host>.<tailnet>.ts.net
+
+https://{$RING_OFF_HTTPS_HOST:localhost}:8443 {
+    tls /certs/cert.pem /certs/key.pem
+    reverse_proxy webapp:8080
+}
