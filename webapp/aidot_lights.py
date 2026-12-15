@@ -31,6 +31,7 @@ ALL_DAYS = [0, 1, 2, 3, 4, 5, 6]  # Monday = 0, like datetime.weekday()
 SCHEDULER_INTERVAL = 15           # seconds between schedule checks
 DEVICE_REFRESH_INTERVAL = 6 * 3600
 RETRY_INTERVAL = 60               # seconds before retrying a failed cloud login
+LOGIN_COOLDOWN = 60               # minimum seconds between logins with the same account
 
 
 class LightError(Exception):
@@ -201,6 +202,7 @@ class LightManager:
         self._status = "not_configured"   # not_configured | connecting | ready | error
         self._error = ""
         self._credentials: tuple[str, str, str] | None = None
+        self._last_login_attempt = 0.0
 
         self._reload_lock = asyncio.Lock()
         self._scheduler_task: asyncio.Task | None = None
@@ -263,6 +265,14 @@ class LightManager:
                 return
             if not force and creds == self._credentials and self._status == "ready":
                 return
+            same_account = creds == self._credentials
+            elapsed = time.monotonic() - self._last_login_attempt
+            if same_account and self._last_login_attempt and elapsed < LOGIN_COOLDOWN:
+                wait = int(LOGIN_COOLDOWN - elapsed) + 1
+                self._status = "error"
+                self._error = f"Wait {wait} seconds before trying the AiDot login again."
+                await self._notify()
+                return
             self._cancel_refresh()
             await self._teardown()
             self._credentials = creds
@@ -279,6 +289,7 @@ class LightManager:
 
     async def _connect(self, creds: tuple[str, str, str]) -> None:
         username, password, country = creds
+        self._last_login_attempt = time.monotonic()
         self._status = "connecting"
         self._error = ""
         await self._notify()
