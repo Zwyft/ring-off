@@ -91,7 +91,7 @@ function fireflyFrame(elapsedMs: number) {
 }
 
 type ByteRgb = [number, number, number]
-type ScriptEffectKind = 'firefly' | 'heart' | 'smile' | 'campfire' | 'coals' | 'rainbow-spin' | 'icefire' | 'lava' | 'lightning' | 'autumn' | 'halo' | 'twinkle' | 'aurora' | 'sunset' | 'warm' | 'golden' | 'gentle' | 'meteor' | 'spark' | 'seawave' | 'oxygen' | 'color-preset' | 'fading' | 'breath' | 'meteor-shower' | 'ivory' | 'slant' | 'glowfall' | 'static' | 'hover' | 'afterglow' | 'swirl' | 'party' | 'drop' | 'serenity' | 'smooth' | 'radiance' | 'flare' | 'x-shape' | 'cross' | 'heartbeat' | 'spaceship' | 'stacker' | 'jump' | 'ripple' | 'vibe' | 'honey' | 'shimmer' | 'brilliance' | 'ember-glow'
+type ScriptEffectKind = 'firefly' | 'heart' | 'smile' | 'campfire' | 'coals' | 'rainbow-spin' | 'icefire' | 'lava' | 'lightning' | 'autumn' | 'halo' | 'twinkle' | 'aurora' | 'sunset' | 'warm' | 'golden' | 'gentle' | 'meteor' | 'spark' | 'seawave' | 'oxygen' | 'color-preset' | 'fading' | 'breath' | 'meteor-shower' | 'ivory' | 'slant' | 'glowfall' | 'static' | 'hover' | 'afterglow' | 'swirl' | 'party' | 'drop' | 'serenity' | 'smooth' | 'radiance' | 'flare' | 'x-shape' | 'cross' | 'heartbeat' | 'spaceship' | 'stacker' | 'jump' | 'ripple' | 'vibe' | 'honey' | 'shimmer' | 'brilliance' | 'ember-glow' | 'halloween-coral' | 'halloween-venom' | 'halloween-eye' | 'halloween-demon' | 'halloween-pumpkin' | 'halloween-eyes' | 'halloween-drift' | 'halloween-spiral' | 'halloween-circle' | 'halloween-stagger' | 'halloween-magic' | 'christmas-blink' | 'christmas-cane' | 'christmas-glowmerry' | 'christmas-honey' | 'christmas-dance' | 'christmas-surge' | 'christmas-jump' | 'christmas-sweep' | 'valentine-sweet' | 'valentine-berry' | 'valentine-velvet' | 'valentine-blush' | 'winter' | 'spring' | 'thanksgiving' | 'thanksgiving-spread' | 'grinch'
 
 const COALS_FRAME_MS = 24
 const FADING_FRAME_MS = 50
@@ -137,6 +137,33 @@ const HONEY_FRAME_MS = 50
 const SHIMMER_FRAME_MS = 50
 const BRILLIANCE_FRAME_MS = 50
 const EMBER_GLOW_FRAME_MS = 50
+const HALLOWEEN_CORAL_FRAME_MS = 24
+const HALLOWEEN_VENOM_FRAME_MS = 40
+const HALLOWEEN_EYE_FRAME_MS = 50
+const HALLOWEEN_DEMON_FRAME_MS = 30
+const HALLOWEEN_PUMPKIN_FRAME_MS = 50
+const HALLOWEEN_EYES_FRAME_MS = 50
+const HALLOWEEN_DRIFT_FRAME_MS = 50
+const HALLOWEEN_SPIRAL_FRAME_MS = 60
+const HALLOWEEN_CIRCLE_FRAME_MS = 20
+const SWEEP_FRAME_MS = 24
+const HALLOWEEN_MAGIC_FRAME_MS = 100
+const CHRISTMAS_BLINK_FRAME_MS = 33
+const CHRISTMAS_CANE_FRAME_MS = 20
+const CHRISTMAS_GLOWMERRY_FRAME_MS = 40
+const CHRISTMAS_HONEY_FRAME_MS = 24
+const CHRISTMAS_DANCE_FRAME_MS = 50
+const CHRISTMAS_SURGE_FRAME_MS = 40
+const CHRISTMAS_JUMP_FRAME_MS = 25
+const VALENTINE_SWEET_FRAME_MS = 30
+const VALENTINE_BERRY_FRAME_MS = 24
+const VALENTINE_VELVET_FRAME_MS = 80
+const VALENTINE_BLUSH_FRAME_MS = 80
+const WINTER_FRAME_MS = 80
+const SPRING_FRAME_MS = 100
+const THANKSGIVING_FRAME_MS = 40
+const THANKSGIVING_SPREAD_FRAME_MS = 60
+const GRINCH_FRAME_MS = 24
 
 const CAMPFIRE_PALETTE: [number, ByteRgb][] = [
   [0, [0, 0, 0]],
@@ -369,6 +396,108 @@ const JUMP_COLORS: ByteRgb[] = [
   [255, 228, 225],
 ]
 
+const HALLOWEEN_VENOM_PALETTE: [number, ByteRgb][] = [
+  [0, [240, 160, 20]],
+  [40, [30, 120, 255]],
+  [80, [220, 140, 15]],
+  [127, [10, 40, 150]],
+  [128, [0, 220, 60]],
+  [180, [0, 130, 25]],
+  [220, [0, 240, 90]],
+  [255, [0, 220, 60]],
+]
+
+const HALLOWEEN_EYES_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 0, 0]],
+  [128, [0, 255, 0]],
+  [255, [0, 0, 255]],
+]
+
+const HALLOWEEN_DEMON_PALETTE: [number, ByteRgb][] = [
+  [0, [170, 0, 255]],
+  [64, [30, 5, 40]],
+  [128, [5, 180, 20]],
+  [192, [30, 5, 40]],
+  [255, [170, 0, 255]],
+]
+
+const HALLOWEEN_MAGIC_PALETTE: [number, ByteRgb][] = [
+  [0, [85, 0, 171]],
+  [31, [181, 0, 75]],
+  [63, [232, 23, 0]],
+  [95, [171, 119, 0]],
+  [127, [171, 85, 0]],
+  [159, [242, 0, 14]],
+  [191, [143, 0, 113]],
+  [223, [0, 7, 249]],
+  [255, [85, 0, 171]],
+]
+
+const VALENTINE_SWEET_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 0, 0]],
+  [128, [0, 255, 0]],
+  [255, [0, 0, 255]],
+]
+
+const VALENTINE_BLUSH_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 100, 0]],
+  [64, [255, 192, 203]],
+  [128, [128, 0, 128]],
+  [192, [139, 0, 0]],
+  [255, [255, 100, 0]],
+]
+
+const VALENTINE_VELVET_COLORS: ByteRgb[] = [
+  [255, 64, 128],
+  [220, 30, 80],
+  [180, 0, 60],
+]
+
+const CHRISTMAS_DANCE_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 0, 0]],
+  [128, [0, 255, 0]],
+  [255, [0, 0, 255]],
+]
+
+const CHRISTMAS_JUMP_COLORS: ByteRgb[] = [
+  [255, 0, 0],
+  [0, 255, 0],
+  [0, 0, 255],
+  [255, 255, 0],
+]
+
+const SPRING_COLORS: ByteRgb[] = [
+  [255, 120, 180],
+  [80, 220, 80],
+  [255, 150, 220],
+  [20, 200, 140],
+  [255, 100, 160],
+  [140, 255, 120],
+]
+
+const WINTER_COLORS: ByteRgb[] = [
+  [20, 60, 180],
+  [80, 180, 255],
+  [210, 240, 255],
+  [255, 255, 255],
+  [150, 230, 255],
+  [40, 120, 220],
+]
+
+const THANKSGIVING_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 120, 30]],
+  [64, [218, 165, 32]],
+  [128, [139, 69, 19]],
+  [192, [255, 99, 71]],
+]
+
+const THANKSGIVING_SPREAD_PALETTE: [number, ByteRgb][] = [
+  [0, [255, 255, 255]],
+  [85, [255, 215, 0]],
+  [170, [255, 165, 0]],
+  [255, [139, 69, 19]],
+]
+
 function scriptEffectKindFor(name: string): ScriptEffectKind | null {
   switch (name.trim().toLowerCase()) {
     case 'firefly': return 'firefly'
@@ -435,6 +564,35 @@ function scriptEffectKindFor(name: string): ScriptEffectKind | null {
     case 'shimmer': return 'shimmer'
     case 'brilliance': return 'brilliance'
     case 'ember glow': return 'ember-glow'
+    case 'halloween-coral': return 'halloween-coral'
+    case 'halloween-venom': return 'halloween-venom'
+    case 'halloween-eye': return 'halloween-eye'
+    case 'halloween-demon': return 'halloween-demon'
+    case 'halloween-pumpkin': return 'halloween-pumpkin'
+    case 'halloween-eyes': return 'halloween-eyes'
+    case 'halloween-drift': return 'halloween-drift'
+    case 'halloween-spiral': return 'halloween-spiral'
+    case 'halloween-circle': return 'halloween-circle'
+    case 'halloween-stagger': return 'halloween-stagger'
+    case 'halloween-magic': return 'halloween-magic'
+    case 'christmas-blink': return 'christmas-blink'
+    case 'christmas-cane': return 'christmas-cane'
+    case 'christmas-glowmerry': return 'christmas-glowmerry'
+    case 'christmas-honey': return 'christmas-honey'
+    case 'christmas-dance': return 'christmas-dance'
+    case 'christmas-surge': return 'christmas-surge'
+    case 'christmas-grinch': return 'twinkle'
+    case 'christmas-jump': return 'christmas-jump'
+    case 'christmas-sweep': return 'christmas-sweep'
+    case 'valentine-sweet': return 'valentine-sweet'
+    case 'valentine-berry': return 'valentine-berry'
+    case 'valentine- velvet': return 'valentine-velvet'
+    case 'valentine-blush': return 'valentine-blush'
+    case 'winter': return 'winter'
+    case 'spring': return 'spring'
+    case 'thanksgiving': return 'thanksgiving'
+    case 'thanksgiving-spread': return 'thanksgiving-spread'
+    case 'grinch': return 'grinch'
     default: return null
   }
 }
@@ -1754,6 +1912,710 @@ export class EmberGlowSim {
   }
 }
 
+function frameClock(elapsedMs: number, frameMs: number) {
+  const frameIndex = Math.floor(elapsedMs / frameMs)
+  return { frameIndex, frameMs: frameIndex * frameMs }
+}
+
+export function halloweenCoralFrame(elapsedMs: number): RGB[] {
+  const { frameMs } = frameClock(elapsedMs, HALLOWEEN_CORAL_FRAME_MS)
+  const speed = 128 / 51
+  const pi = 3.14159
+  const pi2 = pi * 2
+  const t1 = (mod(frameMs, 9830) / 9830) * pi2 * speed
+  const t2 = (mod(frameMs, 6553) / 6553) * speed
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    let h = t2 + 1 + Math.sin(index / 2 + 5 * Math.sin(t1)) / 5 + index / (ZONE_COUNT * 4)
+    h = mod(h, 1)
+    let v = wave01((index / 2 + 5 * Math.sin(t1)) / pi2)
+    v = v * v * v * v
+    colors[index] = hsvToRgb(h, 1, clamp(v))
+  }
+  return colors
+}
+
+export function halloweenVenomFrame(elapsedMs: number): RGB[] {
+  const { frameMs } = frameClock(elapsedMs, HALLOWEEN_VENOM_FRAME_MS)
+  const counter = Math.floor((frameMs * 30) / 256)
+  const globalWave = counter & 0xFF
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    let s = 0
+    let colorPos = 0
+    if (index % 2 === 1) {
+      const upperWave = (globalWave + index * 12) & 0xFF
+      s = sin8(upperWave)
+      colorPos = ((counter >> 3) + Math.floor((index * 4) / ZONE_COUNT)) & 0x7F
+    } else {
+      const lowerWave = (globalWave * 2 - ((index * 130) >> 3)) & 0xFF
+      const baseS = sin8(lowerWave)
+      if (baseS > 140) {
+        const mix = (baseS - 140) / 115
+        s = Math.floor(Math.pow(mix, 6) * 255)
+      }
+      colorPos = 128 + (((counter >> 1) - index * 2) & 0x7F)
+    }
+    const [r, g, b] = paletteColorBytes(HALLOWEEN_VENOM_PALETTE, colorPos)
+    colors[index] = [
+      ((r * s) >> 8 & 0xFF) / 255,
+      ((g * s) >> 8 & 0xFF) / 255,
+      ((b * s) >> 8 & 0xFF) / 255,
+    ]
+  }
+  return colors
+}
+
+export function halloweenEyeFrame(): RGB[] {
+  const w = GRID_COLS
+  const h = GRID_ROWS
+  const x1 = Math.floor(((Math.sin(0) + 1) * 0.5) * (w - 1))
+  const y1 = Math.floor(((Math.sin(0) + 1) * 0.5) * (h - 1))
+  const x2 = Math.floor((sin8(0) / 255) * (w - 1))
+  const y2 = Math.floor((sin8(0) / 255) * (h - 1))
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const x = Math.floor(index / GRID_ROWS)
+    const y = index % GRID_ROWS
+    const d1 = Math.hypot(x - x1, y - y1)
+    const d2 = Math.hypot(x - x2, y - y2)
+    const d3 = Math.hypot(x - x2, y - y2)
+    let sum = 0
+    if (d1 > 0) sum += 2 / d1
+    if (d2 > 0) sum += 1 / d2
+    if (d3 > 0) sum += 1 / d3
+    if (sum > 0.1) {
+      const mapped = Math.min(255, Math.floor((sum * 255) / 3))
+      const [r, g, b] = paletteColorBytes(HALLOWEEN_EYES_PALETTE, mapped)
+      colors[index] = byteRgb(r, g, Math.min(255, Math.floor((b * b) / 150 + b * 3.2)))
+    } else {
+      colors[index] = paletteRgb(HALLOWEEN_EYES_PALETTE, 0)
+    }
+  }
+  return colors
+}
+
+export function halloweenDemonFrame(elapsedMs: number): RGB[] {
+  const { frameIndex } = frameClock(elapsedMs, HALLOWEEN_DEMON_FRAME_MS)
+  const framesPerStep = Math.floor((17 * 5) / 4)
+  const step = Math.floor(frameIndex / framesPerStep) + 1
+  const progress = (frameIndex % framesPerStep) / framesPerStep
+  const pulse = Math.sin(progress * 3.14159)
+  const first = paletteColorBytes(HALLOWEEN_DEMON_PALETTE, 0)
+  const second = paletteColorBytes(HALLOWEEN_DEMON_PALETTE, 128)
+  const bgR = 20, bgG = 3, bgB = 25
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const idx = index % 4
+    if (step % 2 === 0) {
+      if (idx === 0) {
+        const v = 0.6 + 0.4 * pulse
+        colors[index] = byteRgb(Math.floor(first[0] * v), Math.floor(first[1] * v), Math.floor(first[2] * v))
+      } else if (idx === 3) {
+        const v = 0.3 + 0.7 * progress
+        colors[index] = byteRgb(Math.floor(second[0] * v), Math.floor(second[1] * v), Math.floor(second[2] * v))
+      } else {
+        const bgPulse = 0.4 + 0.6 * (1 - pulse)
+        colors[index] = byteRgb(Math.floor(bgR * bgPulse), Math.floor(bgG * bgPulse), Math.floor(bgB * bgPulse))
+      }
+    } else {
+      if (idx === 1) {
+        const v = 1 - progress * 0.5
+        colors[index] = byteRgb(Math.floor(first[0] * v), Math.floor(first[1] * v), Math.floor(first[2] * v))
+      } else if (idx === 2) {
+        const v = 0.7 + 0.3 * pulse
+        colors[index] = byteRgb(Math.floor(second[0] * v), Math.floor(second[1] * v), Math.floor(second[2] * v))
+      } else {
+        const bgPulse = 0.4 + 0.6 * pulse
+        colors[index] = byteRgb(Math.floor(bgR * bgPulse), Math.floor(bgG * bgPulse), Math.floor(bgB * bgPulse))
+      }
+    }
+  }
+  return colors
+}
+
+export class HalloweenPumpkinSim {
+  private readonly sparks: number[] = []
+  private readonly sparkX: number[] = []
+  private readonly pixels = new Array(ZONE_COUNT).fill(0)
+
+  constructor() {
+    const maxSpeed = 0.4
+    const numSparks = 1 + Math.floor(ZONE_COUNT / 10)
+    for (let i = 0; i < numSparks; i++) {
+      this.sparks.push(maxSpeed / 2 - Math.random() * maxSpeed)
+      this.sparkX.push(Math.random() * ZONE_COUNT)
+    }
+  }
+
+  tick(): RGB[] {
+    const maxSpeed = 0.4
+    const newThreshold = 0.01
+    const decay = 0.99
+    for (let i = 0; i < ZONE_COUNT; i++) this.pixels[i] = this.pixels[i] * 0.9
+    for (let i = 0; i < this.sparks.length; i++) {
+      if (Math.abs(this.sparks[i]) <= newThreshold) {
+        this.sparks[i] = maxSpeed / 2 - Math.random() * maxSpeed
+        this.sparkX[i] = Math.random() * ZONE_COUNT
+      }
+      this.sparks[i] *= decay
+      this.sparkX[i] += this.sparks[i] * 5
+      if (this.sparkX[i] >= ZONE_COUNT) this.sparkX[i] = 0
+      else if (this.sparkX[i] < 0) this.sparkX[i] = ZONE_COUNT - 1
+      const pos = Math.floor(this.sparkX[i]) + 1
+      if (pos >= 1 && pos <= ZONE_COUNT) this.pixels[pos - 1] += this.sparks[i]
+    }
+    const colors: RGB[] = new Array(ZONE_COUNT)
+    for (let index = 0; index < ZONE_COUNT; index++) {
+      const v = this.pixels[index] ?? 0
+      const bright = clamp(v * v * 10)
+      colors[index] = hsvToRgb(0.05, 1, bright)
+    }
+    return colors
+  }
+}
+
+export function halloweenEyesFrame(elapsedMs: number): RGB[] {
+  const { frameMs } = frameClock(elapsedMs, HALLOWEEN_EYES_FRAME_MS)
+  const t = frameMs * 0.02
+  const w = GRID_COLS
+  const h = GRID_ROWS
+  const x1 = Math.floor(((Math.sin(t * 0.23) + 1) * 0.5) * (w - 1))
+  const y1 = Math.floor(((Math.sin(t * 0.28) + 1) * 0.5) * (h - 1))
+  const x2 = Math.floor((sin8((t * 1.1) % 256) / 255) * (w - 1))
+  const y2 = Math.floor((sin8((t * 1.3) % 256) / 255) * (h - 1))
+  const x3 = Math.floor((sin8((t * 1.7) % 256) / 255) * (w - 1))
+  const y3 = Math.floor((sin8((t * 1.9) % 256) / 255) * (h - 1))
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const x = Math.floor(index / GRID_ROWS)
+    const y = index % GRID_ROWS
+    const d1 = Math.hypot(x - x1, y - y1)
+    const d2 = Math.hypot(x - x2, y - y2)
+    const d3 = Math.hypot(x - x3, y - y3)
+    let sum = 0
+    if (d1 > 0) sum += 2 / d1
+    if (d2 > 0) sum += 1 / d2
+    if (d3 > 0) sum += 1 / d3
+    let mapped = 0
+    if (sum > 0.1) mapped = Math.min(255, Math.floor((sum * 255) / 3))
+    colors[index] = paletteRgb(HALLOWEEN_EYES_PALETTE, mapped)
+  }
+  return colors
+}
+
+export function halloweenDriftFrame(elapsedMs: number): RGB[] {
+  const { frameIndex } = frameClock(elapsedMs, HALLOWEEN_DRIFT_FRAME_MS)
+  const timeOffset = (frameIndex + 1) * 0.5
+  const w = 10
+  const h = 6
+  const stripeWidth = 2
+  const totalWidth = 6
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const x = index % w
+    const y = Math.floor(index / w)
+    const diagonalLineId = x + (h - 1 - y)
+    const movedLineId = diagonalLineId + timeOffset
+    const stripeGroup = Math.floor(movedLineId / totalWidth)
+    const posInGroup = mod(movedLineId, totalWidth)
+    if (posInGroup < stripeWidth) {
+      const hue = mod(stripeGroup * 0.2, 1)
+      colors[index] = hsvToRgb(hue, 1, 1)
+    } else {
+      colors[index] = [0, 0, 0]
+    }
+  }
+  return colors
+}
+
+export function halloweenSpiralFrame(elapsedMs: number): RGB[] {
+  const { frameMs } = frameClock(elapsedMs, HALLOWEEN_SPIRAL_FRAME_MS)
+  const duration = Math.floor(80000 / 80)
+  const phase = (mod(frameMs, duration) / duration) * Math.PI * 2
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    if (index < SIDE_ZONE_COUNT) {
+      const row = Math.floor(index / 8)
+      const col = index % 8
+      const angle = (col / 8) * Math.PI * 2 + phase
+      const heightFactor = row / 6
+      const intensity = (Math.sin(angle + heightFactor * Math.PI * 2) + 1) / 2
+      colors[index] = byteRgb(
+        Math.floor(140 + (255 - 140) * intensity),
+        Math.floor(10 + (69 - 10) * intensity),
+        Math.floor(10 + (0 - 10) * intensity),
+      )
+    } else {
+      const pulse = Math.abs(Math.sin(phase * 1.5))
+      colors[index] = byteRgb(255, Math.floor(120 + 40 * pulse), Math.floor(30 + 10 * pulse))
+    }
+  }
+  return colors
+}
+
+export function halloweenCircleFrame(elapsedMs: number): RGB[] {
+  const { frameMs } = frameClock(elapsedMs, HALLOWEEN_CIRCLE_FRAME_MS)
+  const t1 = mod(frameMs, 16384) / 16384
+  const t2 = t1
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    let h = (index / ZONE_COUNT) * (5 + wave01(t1) * 5) + wave01(t2) * 2
+    h = mod(h, 1)
+    h = mod(h + t1, 1)
+    let v = triangle01(mod((index / ZONE_COUNT) * 5 + t1 * 10, 1))
+    v = v * v * v
+    colors[index] = hsvToRgb(h, 1, v)
+  }
+  return colors
+}
+
+export function sweepFrame(elapsedMs: number): RGB[] {
+  // Shared by Christmas-Sweep and Halloween-Stagger (speed 60, 24 ms frames).
+  const { frameMs } = frameClock(elapsedMs, SWEEP_FRAME_MS)
+  const bpm16 = 60 << 8
+  const stp = Math.floor(frameMs / 20) & 0xFF
+  const beat = Math.floor((frameMs * bpm16 * 288) / 16777216) & 0xFF
+  const beatsin = sin8(beat)
+  const beatscale = (64 + ((beatsin * 192) >> 8)) & 0xFF
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const z = mod(stp + index * 2, 256)
+    const brightness = (beatscale - stp + index * 10) & 0xFF
+    const [r, g, b] = paletteColorBytes(TWINKLE_PALETTE, z)
+    colors[index] = [
+      (Math.floor((r * (1 + brightness)) / 256) & 0xFF) / 255,
+      (Math.floor((g * (1 + brightness)) / 256) & 0xFF) / 255,
+      (Math.floor((b * (1 + brightness)) / 256) & 0xFF) / 255,
+    ]
+  }
+  return colors
+}
+
+export function halloweenMagicFrame(elapsedMs: number): RGB[] {
+  const { frameMs } = frameClock(elapsedMs, HALLOWEEN_MAGIC_FRAME_MS)
+  const counter = Math.floor((frameMs * 200) / 512)
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const a = (index * 32 - counter) & 0xFF
+    const s = sin8(a)
+    if (s === 0) {
+      colors[index] = [0, 0, 0]
+      continue
+    }
+    const z = Math.floor((index * 255) / (ZONE_COUNT - 1))
+    const [r, g, b] = paletteColorBytes(HALLOWEEN_MAGIC_PALETTE, z)
+    if (s === 255) colors[index] = byteRgb(r, g, b)
+    else colors[index] = [
+      ((r * s) >> 8) / 255,
+      ((g * s) >> 8) / 255,
+      ((b * s) >> 8) / 255,
+    ]
+  }
+  return colors
+}
+
+export function christmasGlowmerryFrame(elapsedMs: number): RGB[] {
+  const { frameIndex } = frameClock(elapsedMs, CHRISTMAS_GLOWMERRY_FRAME_MS)
+  const t = frameIndex + 1
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const x = Math.floor(index / GRID_ROWS)
+    const y = index % GRID_ROWS
+    const sparkleSeed = mod(x * 17 + y * 23 + t * 5, 113)
+    if (sparkleSeed < 2) {
+      const blink = mod(t * 7 + x * 3 + y * 11, 100) < 50
+      if (blink) {
+        colors[index] = [1, 1, 1]
+        continue
+      }
+    }
+    const spiralPhase = (x + y) * 0.4 + t * 0.5
+    const wave = Math.sin(spiralPhase)
+    const brightness = Math.floor(((wave + 1) / 2) * 255 + 0.5)
+    if (mod(x + y + t, 20) < 10) colors[index] = byteRgb(brightness, 0, 0)
+    else colors[index] = byteRgb(0, brightness, 0)
+  }
+  return colors
+}
+
+export function christmasBlinkFrame(elapsedMs: number): RGB[] {
+  const { frameIndex, frameMs } = frameClock(elapsedMs, CHRISTMAS_BLINK_FRAME_MS)
+  const flowSpeed = 0.12 + (64 / 255) * 0.5
+  const offset = mod((frameIndex + 1) * flowSpeed * 0.67, 8)
+  const breath = 0.9 + 0.1 * Math.sin(frameMs / 1600)
+  const factor = (200 / 255) * breath
+  const edgeZone = 0.45
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const y = index % GRID_ROWS
+    const x = Math.floor(index / GRID_ROWS)
+    const value = mod(y - x - offset, 8)
+    const t = mod(value, 4) / 4
+    const mix = clamp((t - (1 - edgeZone)) / edgeZone)
+    let r: number
+    let g: number
+    if (value < 4) {
+      r = lerp(255, 0, mix)
+      g = lerp(0, 255, mix)
+    } else {
+      r = lerp(0, 255, mix)
+      g = lerp(255, 0, mix)
+    }
+    let ri = Math.floor(r * factor)
+    let gi = Math.floor(g * factor)
+    if (ri + gi === 0) ri = 1
+    colors[index] = [ri / 255, gi / 255, 0]
+  }
+  return colors
+}
+
+export function christmasCaneFrame(elapsedMs: number): RGB[] {
+  const { frameMs } = frameClock(elapsedMs, CHRISTMAS_CANE_FRAME_MS)
+  const speed = 105
+  let duration = Math.floor((7200 - speed * 28) * 1.32)
+  if (duration < 1848) duration = 1848
+  const phase = (mod(frameMs, duration) / duration) * 8
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const spatial = mod(index + phase, 8)
+    let r = 255
+    let g = 0
+    let b = 0
+    if (spatial < 3.5) {
+      r = 255; g = 0; b = 0
+    } else if (spatial < 4.0) {
+      const mix = smoother01((spatial - 3.5) / 0.5)
+      r = 255
+      g = Math.floor(255 * mix + 0.5)
+      b = g
+    } else if (spatial < 7.5) {
+      r = 255; g = 255; b = 255
+    } else {
+      const mix = smoother01((spatial - 7.5) / 0.5)
+      r = 255
+      g = Math.floor(255 * (1 - mix) + 0.5)
+      b = g
+    }
+    colors[index] = byteRgb(r, g, b)
+  }
+  return colors
+}
+
+export function christmasHoneyFrame(elapsedMs: number): RGB[] {
+  const { frameMs } = frameClock(elapsedMs, CHRISTMAS_HONEY_FRAME_MS)
+  const tf = (256 - 200) / 10
+  const fCycle = Math.floor((tf * 6.6 * 65536) / 65.536)
+  const t1Cycle = Math.floor((tf * 9.8 * 65536) / 65.536)
+  const t2Cycle = Math.floor((tf * 12.5 * 65536) / 65.536)
+  const t4Cycle = Math.floor((tf * 0.66 * 65536) / 65.536)
+  const f = wave01(mod(frameMs, fCycle) / fCycle) * 5 + 2
+  const t1 = wave01(mod(frameMs, t1Cycle) / t1Cycle) * Math.PI * 2
+  const t2 = wave01(mod(frameMs, t2Cycle) / t2Cycle) * Math.PI * 2
+  const t3 = wave01(mod(frameMs, t1Cycle) / t1Cycle)
+  const t4 = mod(frameMs, t4Cycle) / t4Cycle
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const x = 3 * (index / ZONE_COUNT)
+    const y = 0
+    const z = (1 + Math.sin(x * f + t1) + Math.cos(y * f + t2)) * 0.5
+    let v = wave01(z + t4)
+    v = v * v * v
+    const h = triangle01(z) / 2 + t3
+    colors[index] = hsvToRgb(h, 1, v)
+  }
+  return colors
+}
+
+export class ChristmasDanceSim {
+  private readonly positions: number[]
+
+  constructor() {
+    this.positions = Array.from({ length: 8 }, () => randInt(0, ZONE_COUNT - 1))
+  }
+
+  tick(): RGB[] {
+    const intensity = 70
+    const fadeFactor = 1 - intensity / 510
+    for (let i = 0; i < this.positions.length; i++) {
+      this.positions[i] = mod(this.positions[i] + 0.03 * ZONE_COUNT * 0.5, ZONE_COUNT)
+    }
+    const colors: RGB[] = new Array(ZONE_COUNT)
+    for (let index = 0; index < ZONE_COUNT; index++) {
+      let colorR = 0, colorG = 0, colorB = 0
+      for (let i = 0; i < this.positions.length; i++) {
+        const d = Math.abs(index - this.positions[i])
+        if (d < 5) {
+          let fade = 1 - d * fadeFactor * 0.4
+          if (fade < 0) fade = 0
+          const [r, g, b] = paletteColorBytes(CHRISTMAS_DANCE_PALETTE, mod(index * 5 + (i + 1) * 30, 255))
+          colorR += r * fade
+          colorG += g * fade
+          colorB += b * fade
+        }
+      }
+      colors[index] = [
+        Math.floor(Math.min(255, colorR) + 0.5) / 255,
+        Math.floor(Math.min(255, colorG) + 0.5) / 255,
+        Math.floor(Math.min(255, colorB) + 0.5) / 255,
+      ]
+    }
+    return colors
+  }
+}
+
+export function christmasSurgeFrame(elapsedMs: number): RGB[] {
+  const { frameIndex } = frameClock(elapsedMs, CHRISTMAS_SURGE_FRAME_MS)
+  const step = (128 / 255) * 0.5 + 0.05
+  const smoothOffset = -(frameIndex + 1) * step
+  const width = 8
+  const height = GRID_ROWS
+  const centerX = Math.floor(width / 2)
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const y = index % height
+    const x = Math.floor(index / height)
+    const v = x <= centerX
+      ? (centerX - x) + (height - 1 - y) + smoothOffset
+      : (x - centerX) + (height - 1 - y) + smoothOffset
+    colors[index] = stripeSurgeColor(Math.floor(v))
+  }
+  return colors
+}
+
+function stripeSurgeColor(v: number): RGB {
+  const stripeSeg = 12
+  const whiteGap = 3
+  const totalSeg = (stripeSeg + whiteGap) * 2
+  let pos = mod(v, totalSeg)
+  if (pos < stripeSeg) return pos < 3 ? [0, 0, 0] : [1, 0, 0]
+  pos -= stripeSeg
+  if (pos < whiteGap) return [1, 1, 1]
+  pos -= whiteGap
+  if (pos < stripeSeg) return pos < 3 ? [0, 0, 0] : [0, 1, 0]
+  return [1, 1, 1]
+}
+
+export function christmasJumpFrame(elapsedMs: number): RGB[] {
+  const { frameMs } = frameClock(elapsedMs, CHRISTMAS_JUMP_FRAME_MS)
+  let basePos = Math.floor(frameMs / 1001)
+  basePos = -basePos
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const colorPos = Math.floor(mod(basePos + index, 8) / 2)
+    const [r, g, b] = CHRISTMAS_JUMP_COLORS[colorPos]
+    colors[index] = byteRgb(r, g, b)
+  }
+  return colors
+}
+
+export function valentineSweetFrame(elapsedMs: number): RGB[] {
+  const { frameIndex } = frameClock(elapsedMs, VALENTINE_SWEET_FRAME_MS)
+  const step = (1 + (frameIndex + 1) * 6) % 256
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const wavePos = (index * 64 + step) % 256
+    const bri = sin8(wavePos) / 255
+    const z = Math.floor((index * 256) / ZONE_COUNT)
+    const [pr, pg, pb] = paletteColorBytes(VALENTINE_SWEET_PALETTE, z)
+    colors[index] = byteRgb(
+      Math.floor(255 * (1 - bri) + pr * bri),
+      Math.floor(255 * (1 - bri) + pg * bri),
+      Math.floor(255 * (1 - bri) + pb * bri),
+    )
+  }
+  return colors
+}
+
+export function valentineBerryFrame(elapsedMs: number): RGB[] {
+  const { frameIndex } = frameClock(elapsedMs, VALENTINE_BERRY_FRAME_MS)
+  const speed = 50 / 255 / 2
+  const n = frameIndex + 1
+  const startingPoint = ((((n - 1) % 511) + 1) * speed)
+  const blockLength = ZONE_COUNT / 8
+  const red = byteRgb(255, 0, 0)
+  const white = byteRgb(255, 255, 255)
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const adjusted = mod(index + Math.floor(startingPoint), ZONE_COUNT)
+    const blockPosition = Math.floor(adjusted / blockLength)
+    colors[index] = blockPosition % 2 === 0 ? red : white
+  }
+  return colors
+}
+
+export class ValentineVelvetSim {
+  private readonly buffer = Array.from({ length: ZONE_COUNT }, () => ({ r: 128, g: 0, b: 84, hold: 0, decay: 0 }))
+
+  private clampByte(x: number): number {
+    return Math.max(0, Math.min(255, Math.floor(x)))
+  }
+
+  tick(): RGB[] {
+    const minR = 128
+    const minG = 0
+    const minB = Math.floor(128 * 0.66)
+    const density = 20
+    const fadeAmount = 6
+    const sparkleSpeed = 5
+    for (const px of this.buffer) {
+      if (px.hold > 0) {
+        px.hold -= 1
+      } else if (px.decay > 0) {
+        const fade = 1 - 0.02 * fadeAmount * (11 - sparkleSpeed) / 10
+        px.r = this.clampByte(px.r * fade + minR * (1 - fade))
+        px.g = this.clampByte(px.g * fade + minG * (1 - fade))
+        px.b = this.clampByte(px.b * fade + minB * (1 - fade))
+        px.decay -= 1
+      } else if (randInt(0, 100) < density) {
+        const z = randInt(0, 255)
+        const idx = Math.max(0, Math.min(VALENTINE_VELVET_COLORS.length - 1, Math.floor((z / 256) * VALENTINE_VELVET_COLORS.length)))
+        const point = VALENTINE_VELVET_COLORS[idx]
+        px.r = this.clampByte(point[0])
+        px.g = this.clampByte(point[1])
+        px.b = this.clampByte(point[2])
+        px.hold = randInt(4, 8)
+        px.decay = randInt(12, 24)
+      } else {
+        px.r = this.clampByte(px.r * 0.95 + minR * 0.05)
+        px.g = this.clampByte(px.g * 0.95 + minG * 0.05)
+        px.b = this.clampByte(px.b * 0.95 + minB * 0.05)
+      }
+    }
+    return this.buffer.map(px => [px.r / 255, px.g / 255, px.b / 255] as RGB)
+  }
+}
+
+export function valentineBlushFrame(elapsedMs: number): RGB[] {
+  const { frameIndex } = frameClock(elapsedMs, VALENTINE_BLUSH_FRAME_MS)
+  const t = (frameIndex * 5) % 256
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const offset = Math.floor(mod((index * 256) / ZONE_COUNT + t, 256))
+    colors[index] = paletteRgb(VALENTINE_BLUSH_PALETTE, offset)
+  }
+  return colors
+}
+
+export function winterFrame(elapsedMs: number): RGB[] {
+  const { frameIndex } = frameClock(elapsedMs, WINTER_FRAME_MS)
+  const offset = (frameIndex + 1) % 40
+  const gradientHeight = 40
+  const segmentSize = gradientHeight / (WINTER_COLORS.length - 1)
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const y = index % GRID_ROWS
+    const pos = mod(y + offset, gradientHeight)
+    let ci = Math.floor(pos / segmentSize)
+    if (ci >= WINTER_COLORS.length - 1) ci = WINTER_COLORS.length - 2
+    const t = (pos % segmentSize) / segmentSize
+    const a = WINTER_COLORS[ci]
+    const b = WINTER_COLORS[ci + 1]
+    colors[index] = byteRgb(
+      Math.floor(lerp(a[0], b[0], t)),
+      Math.floor(lerp(a[1], b[1], t)),
+      Math.floor(lerp(a[2], b[2], t)),
+    )
+  }
+  return colors
+}
+
+export function springFrame(elapsedMs: number): RGB[] {
+  const { frameIndex } = frameClock(elapsedMs, SPRING_FRAME_MS)
+  const offset = Math.floor((frameIndex + 1) / 2) % 40
+  const gradientHeight = 40
+  const segmentSize = gradientHeight / (SPRING_COLORS.length - 1)
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const y = mod((index % GRID_ROWS) + offset, gradientHeight)
+    let ci = Math.floor(y / segmentSize)
+    if (ci >= SPRING_COLORS.length - 1) ci = SPRING_COLORS.length - 2
+    const t = (y % segmentSize) / segmentSize
+    const a = SPRING_COLORS[ci]
+    const b = SPRING_COLORS[ci + 1]
+    colors[index] = byteRgb(
+      Math.floor(lerp(a[0], b[0], t)),
+      Math.floor(lerp(a[1], b[1], t)),
+      Math.floor(lerp(a[2], b[2], t)),
+    )
+  }
+  return colors
+}
+
+export function thanksgivingFrame(elapsedMs: number): RGB[] {
+  const { frameMs } = frameClock(elapsedMs, THANKSGIVING_FRAME_MS)
+  const tGlobal = mod(frameMs, 3000) / 3000
+  const first = paletteColorBytes(THANKSGIVING_PALETTE, 0)
+  const last = paletteColorBytes(THANKSGIVING_PALETTE, 255)
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const pos = index % 4
+    if (pos === 0 || pos === 3) {
+      colors[index] = byteRgb(first[0], first[1], first[2])
+    } else {
+      let wavePos = tGlobal + index * 0.02
+      wavePos = wavePos - Math.floor(wavePos)
+      const waveIndex = Math.floor(wavePos * 255)
+      let w = sin8(waveIndex) / 255
+      w = w * w
+      colors[index] = byteRgb(
+        Math.floor(last[0] * w + 0.5),
+        Math.floor(last[1] * w + 0.5),
+        Math.floor(last[2] * w + 0.5),
+      )
+    }
+  }
+  return colors
+}
+
+export function thanksgivingSpreadFrame(elapsedMs: number): RGB[] {
+  const { frameIndex } = frameClock(elapsedMs, THANKSGIVING_SPREAD_FRAME_MS)
+  const centerX = (8 - 1) / 2
+  const centerY = (6 - 1) / 2
+  const breath = wave01((frameIndex % 110) / 110)
+  const factor = 0.6 + 0.4 * breath
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    const x = Math.floor(index / 6)
+    const y = index % 6
+    const dx = x - centerX
+    const dy = y - centerY
+    const dist = Math.sqrt(dx * dx + dy * dy)
+    const ripple = mod(Math.floor(dist * 50 - frameIndex * 9), 256)
+    const [r, g, b] = paletteColorBytes(THANKSGIVING_SPREAD_PALETTE, ripple)
+    colors[index] = byteRgb(
+      Math.min(255, Math.floor(r * factor)),
+      Math.min(255, Math.floor(g * factor)),
+      Math.min(255, Math.floor(b * factor)),
+    )
+  }
+  return colors
+}
+
+export function grinchFrame(elapsedMs: number): RGB[] {
+  const { frameIndex } = frameClock(elapsedMs, GRINCH_FRAME_MS)
+  const chaserPosition = Math.floor((frameIndex + 1) / 5) % ZONE_COUNT
+  const headHue = 84 / 255
+  const tailHue = 0
+  const backgroundHue = 168 / 255
+  const chaserLength = 4
+  const spaceLength = 4
+  const redStart = chaserPosition
+  const greenStart = (chaserPosition + chaserLength + spaceLength) % ZONE_COUNT
+  const colors: RGB[] = new Array(ZONE_COUNT)
+  for (let index = 0; index < ZONE_COUNT; index++) {
+    let hue = backgroundHue
+    for (let i = 0; i < chaserLength; i++) {
+      const redPos = (redStart + i) % ZONE_COUNT
+      const greenPos = (greenStart + i) % ZONE_COUNT
+      if (index === redPos) hue = tailHue
+      if (index === greenPos) hue = headHue
+    }
+    colors[index] = hsvToRgb(hue, 1, 1)
+  }
+  return colors
+}
+
 export class MeteorShowerSim {
   private readonly brightness: number[][] = Array.from({ length: GRID_COLS * GRID_ROWS }, () => [0, 0, 0])
   private readonly meteors: { col: number; color: ByteRgb; len: number; speed: number; pos: number }[] = []
@@ -2745,6 +3607,9 @@ export default function LightPreview3D(props: Props) {
     let stackerSim: StackerSim | null = null
     let brillianceSim: BrillianceSim | null = null
     let emberGlowSim: EmberGlowSim | null = null
+    let pumpkinSim: HalloweenPumpkinSim | null = null
+    let christmasDanceSim: ChristmasDanceSim | null = null
+    let valentineVelvetSim: ValentineVelvetSim | null = null
     let scriptMs = 0
     let scriptAccumulator = 0
     let scriptColors: RGB[] | null = null
@@ -2830,6 +3695,9 @@ export default function LightPreview3D(props: Props) {
         stackerSim = effectScriptKind === 'stacker' ? new StackerSim() : null
         brillianceSim = effectScriptKind === 'brilliance' ? new BrillianceSim() : null
         emberGlowSim = effectScriptKind === 'ember-glow' ? new EmberGlowSim() : null
+        pumpkinSim = effectScriptKind === 'halloween-pumpkin' ? new HalloweenPumpkinSim() : null
+        christmasDanceSim = effectScriptKind === 'christmas-dance' ? new ChristmasDanceSim() : null
+        valentineVelvetSim = effectScriptKind === 'valentine-velvet' ? new ValentineVelvetSim() : null
         scriptMs = 0
         scriptAccumulator = 0
         scriptColors = null
@@ -2952,12 +3820,117 @@ export default function LightPreview3D(props: Props) {
         } else if (effectScriptKind === 'shimmer') {
           fireflyFrameCurrent = null
           colors = shimmerFrame(elapsedMs)
+        } else if (effectScriptKind === 'halloween-coral') {
+          fireflyFrameCurrent = null
+          colors = halloweenCoralFrame(elapsedMs)
+        } else if (effectScriptKind === 'halloween-venom') {
+          fireflyFrameCurrent = null
+          colors = halloweenVenomFrame(elapsedMs)
+        } else if (effectScriptKind === 'halloween-eye') {
+          fireflyFrameCurrent = null
+          colors = halloweenEyeFrame()
+        } else if (effectScriptKind === 'halloween-demon') {
+          fireflyFrameCurrent = null
+          colors = halloweenDemonFrame(elapsedMs)
+        } else if (effectScriptKind === 'halloween-eyes') {
+          fireflyFrameCurrent = null
+          colors = halloweenEyesFrame(elapsedMs)
+        } else if (effectScriptKind === 'halloween-drift') {
+          fireflyFrameCurrent = null
+          colors = halloweenDriftFrame(elapsedMs)
+        } else if (effectScriptKind === 'halloween-spiral') {
+          fireflyFrameCurrent = null
+          colors = halloweenSpiralFrame(elapsedMs)
+        } else if (effectScriptKind === 'halloween-circle') {
+          fireflyFrameCurrent = null
+          colors = halloweenCircleFrame(elapsedMs)
+        } else if (effectScriptKind === 'halloween-stagger' || effectScriptKind === 'christmas-sweep') {
+          fireflyFrameCurrent = null
+          colors = sweepFrame(elapsedMs)
+        } else if (effectScriptKind === 'halloween-magic') {
+          fireflyFrameCurrent = null
+          colors = halloweenMagicFrame(elapsedMs)
+        } else if (effectScriptKind === 'christmas-glowmerry') {
+          fireflyFrameCurrent = null
+          colors = christmasGlowmerryFrame(elapsedMs)
+        } else if (effectScriptKind === 'christmas-blink') {
+          fireflyFrameCurrent = null
+          colors = christmasBlinkFrame(elapsedMs)
+        } else if (effectScriptKind === 'christmas-cane') {
+          fireflyFrameCurrent = null
+          colors = christmasCaneFrame(elapsedMs)
+        } else if (effectScriptKind === 'christmas-honey') {
+          fireflyFrameCurrent = null
+          colors = christmasHoneyFrame(elapsedMs)
+        } else if (effectScriptKind === 'christmas-surge') {
+          fireflyFrameCurrent = null
+          colors = christmasSurgeFrame(elapsedMs)
+        } else if (effectScriptKind === 'christmas-jump') {
+          fireflyFrameCurrent = null
+          colors = christmasJumpFrame(elapsedMs)
+        } else if (effectScriptKind === 'valentine-sweet') {
+          fireflyFrameCurrent = null
+          colors = valentineSweetFrame(elapsedMs)
+        } else if (effectScriptKind === 'valentine-berry') {
+          fireflyFrameCurrent = null
+          colors = valentineBerryFrame(elapsedMs)
+        } else if (effectScriptKind === 'valentine-blush') {
+          fireflyFrameCurrent = null
+          colors = valentineBlushFrame(elapsedMs)
+        } else if (effectScriptKind === 'winter') {
+          fireflyFrameCurrent = null
+          colors = winterFrame(elapsedMs)
+        } else if (effectScriptKind === 'spring') {
+          fireflyFrameCurrent = null
+          colors = springFrame(elapsedMs)
+        } else if (effectScriptKind === 'thanksgiving') {
+          fireflyFrameCurrent = null
+          colors = thanksgivingFrame(elapsedMs)
+        } else if (effectScriptKind === 'thanksgiving-spread') {
+          fireflyFrameCurrent = null
+          colors = thanksgivingSpreadFrame(elapsedMs)
+        } else if (effectScriptKind === 'grinch') {
+          fireflyFrameCurrent = null
+          colors = grinchFrame(elapsedMs)
         } else if (effectScriptKind === 'color-preset') {
           fireflyFrameCurrent = null
           colors = colorPresetFrame(effectName)
         } else {
           fireflyFrameCurrent = null
-          if (effectScriptKind === 'stacker' && stackerSim) {
+          if (effectScriptKind === 'halloween-pumpkin' && pumpkinSim) {
+            if (!scriptColors) {
+              scriptColors = pumpkinSim.tick()
+              scriptAccumulator = 0
+            } else {
+              scriptAccumulator += dt * 1000
+              while (scriptAccumulator >= HALLOWEEN_PUMPKIN_FRAME_MS) {
+                scriptAccumulator -= HALLOWEEN_PUMPKIN_FRAME_MS
+                scriptColors = pumpkinSim.tick()
+              }
+            }
+          } else if (effectScriptKind === 'christmas-dance' && christmasDanceSim) {
+            if (!scriptColors) {
+              scriptColors = christmasDanceSim.tick()
+              scriptAccumulator = 0
+            } else {
+              scriptAccumulator += dt * 1000
+              while (scriptAccumulator >= CHRISTMAS_DANCE_FRAME_MS) {
+                scriptAccumulator -= CHRISTMAS_DANCE_FRAME_MS
+                scriptColors = christmasDanceSim.tick()
+              }
+            }
+          } else if (effectScriptKind === 'valentine-velvet' && valentineVelvetSim) {
+            if (!scriptColors) {
+              scriptColors = valentineVelvetSim.tick()
+              scriptAccumulator = 0
+            } else {
+              scriptAccumulator += dt * 1000
+              while (scriptAccumulator >= VALENTINE_VELVET_FRAME_MS) {
+                scriptAccumulator -= VALENTINE_VELVET_FRAME_MS
+                scriptColors = valentineVelvetSim.tick()
+              }
+            }
+          } else if (effectScriptKind === 'stacker' && stackerSim) {
             if (!scriptColors) {
               scriptMs = 0
               scriptColors = stackerSim.tick(0)
@@ -3207,6 +4180,9 @@ export default function LightPreview3D(props: Props) {
         stackerSim = null
         brillianceSim = null
         emberGlowSim = null
+        pumpkinSim = null
+        christmasDanceSim = null
+        valentineVelvetSim = null
         scriptColors = null
         topCap.visible = false
       }
