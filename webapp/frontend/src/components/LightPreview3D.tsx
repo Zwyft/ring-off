@@ -204,6 +204,10 @@ function makeDots(seed: number, count: number, kind: 'firefly' | 'sparkle' | 'as
   })
 }
 
+function fireflyHeight(time: number, seed: number) {
+  return 0.92 + 0.34 * Math.sin(time * 0.62 + 1.2 + (seed % 7) * 0.1) + 0.05 * Math.sin(time * 1.9 + seed)
+}
+
 function describeEffect(name: string): EffectInfo {
   const lower = name.toLowerCase()
   const seed = hashString(lower) % 100000
@@ -217,7 +221,7 @@ function describeEffect(name: string): EffectInfo {
   }
 
   if (/firefly/.test(lower)) {
-    return { ...base, style: 'firefly', dots: makeDots(seed, 9, 'firefly') }
+    return { ...base, style: 'firefly' }
   }
   if (/rainbow|prism|spectrum/.test(lower)) return { ...base, style: 'rainbow' }
   if (/thunder|lightning|storm/.test(lower)) return { ...base, style: 'thunder', speed: base.speed * 0.8 }
@@ -413,13 +417,13 @@ function renderEffectZones(info: EffectInfo, time: number, write: (i: number, r:
 
     if (style === 'flame' || style === 'coals' || style === 'ember' || style === 'lava' || style === 'candle' || style === 'wick' || style === 'kindle' || style === 'hearth' || style === 'flick') {
       color = flameZone(style, t, time, info)
-    } else     if (style === 'firefly') {
-      const ambient = 0.025 + 0.02 * Math.sin(t * 5 - time * 0.7 + seed)
-      color = [ambient * 0.5, ambient * 0.9, ambient * 0.45]
-      for (const hit of dotContribution(info.dots, 'firefly', t, time)) {
-        const dotColor = hit.color > 0.55 ? [0.92, 1, 0.35] as RGB : hit.color > 0.25 ? [1, 0.86, 0.22] as RGB : [0.55, 1, 0.42] as RGB
-        color = mixRgb(color, dotColor, clamp(hit.amount * 0.95))
-      }
+        } else if (style === 'firefly') {
+      // Dim frosted stick with a soft glow where the firefly ball passes.
+      const height = fireflyHeight(time, seed) / 1.865
+      const d = (t - height) / 0.07
+      const spill = Math.exp(-d * d) * 0.2
+      const ambient = 0.13 + 0.02 * Math.sin(t * 4.1 + time * 0.8 + seed)
+      color = [spill * 0.72 + ambient * 0.72, spill * 0.95 + ambient * 0.95, spill * 0.36 + ambient * 0.68]
     } else if (style === 'ash') {
       color = scaleRgb(flameZone('ember', t, time, info), 0.68)
       for (const hit of dotContribution(info.dots, 'ash', t, time)) {
@@ -704,11 +708,56 @@ export default function LightPreview3D(props: Props) {
     floorGlow.renderOrder = 2
     scene.add(floorGlow)
 
+    // Firefly: one small bright ball that circles the stick.
+    const orbGroup = new THREE.Group()
+    orbGroup.visible = false
+    bulbGroup.add(orbGroup)
+    const orbCoreMaterial = new THREE.MeshBasicMaterial({
+      color: 0xfff7ae,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      depthTest: false,
+      toneMapped: false,
+    })
+    const orbCore = new THREE.Mesh(new THREE.SphereGeometry(0.04, 18, 14), orbCoreMaterial)
+    orbCore.renderOrder = 7
+    orbGroup.add(orbCore)
+    const orbGlowMaterial = new THREE.SpriteMaterial({
+      map: glowTexture,
+      color: 0xc9ff74,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      depthTest: false,
+      toneMapped: false,
+    })
+    const orbGlow = new THREE.Sprite(orbGlowMaterial)
+    orbGlow.scale.set(0.48, 0.48, 1)
+    orbGlow.renderOrder = 5
+    orbGroup.add(orbGlow)
+    const orbHaloMaterial = new THREE.SpriteMaterial({
+      map: glowTexture,
+      color: 0x8dff5a,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      depthTest: false,
+      toneMapped: false,
+    })
+    const orbHalo = new THREE.Sprite(orbHaloMaterial)
+    orbHalo.scale.set(1.05, 1.05, 1)
+    orbHalo.renderOrder = 4
+    orbGroup.add(orbHalo)
+
     // ── Animation ────────────────────────────────────────────────────────────
     const currentStatic: RGB = [1, 1, 1]
     const scratchColor = new THREE.Color()
     let smoothLevel = 0
     let onFade = 0
+    let fireflyAmount = 0
     let theta = 0
     let targetTheta = 0
     let dragging = false
@@ -816,8 +865,37 @@ export default function LightPreview3D(props: Props) {
       const avgR = clamp(sumR / ZONE_COUNT)
       const avgG = clamp(sumG / ZONE_COUNT)
       const avgB = clamp(sumB / ZONE_COUNT)
-      const maxAvg = Math.max(avgR, avgG, avgB)
+      let maxAvg = Math.max(avgR, avgG, avgB)
       averageColor.setRGB(avgR, avgG, avgB, THREE.SRGBColorSpace)
+
+      // Firefly orb: a small glowing ball that circles the stick and bobs up/down.
+      const fireflyActive = effectActive && effectInfo.style === 'firefly'
+      fireflyAmount += ((fireflyActive ? 1 : 0) - fireflyAmount) * (1 - Math.exp(-dt * 8))
+      if (fireflyAmount > 0.015) {
+        const angle = time * 0.92 + 0.28 * Math.sin(time * 0.55 + 0.7)
+        const height = fireflyHeight(time, effectInfo.seed)
+        const radius = 0.515
+        orbGroup.visible = true
+        orbGroup.position.set(Math.cos(angle) * radius, height, Math.sin(angle) * radius)
+        const pulse = 0.62 + 0.38 * (0.5 + 0.5 * Math.sin(time * 3.1 + Math.sin(time * 1.2) * 1.8))
+        const fade = fireflyAmount * (0.25 + 0.75 * smoothLevel)
+        // When the ball is on the far side, show a softer glow through the frosted glass.
+        const front = 0.5 + 0.5 * Math.sin(angle)
+        const back = 1 - front
+        orbCoreMaterial.opacity = clamp(fade * pulse * (0.2 + 0.8 * front))
+        orbCore.scale.setScalar((0.85 + 0.3 * pulse) * (0.85 + 0.15 * front))
+        orbGlowMaterial.opacity = clamp(fade * (0.55 + 0.4 * pulse) * (0.35 + 0.65 * front))
+        const glowSize = 0.52 + 0.18 * pulse + 0.28 * back
+        orbGlow.scale.set(glowSize, glowSize, 1)
+        orbHaloMaterial.opacity = clamp(fade * (0.18 + 0.16 * pulse) * (0.5 + 0.5 * front))
+        const haloSize = 1.15 + 0.28 * pulse + 0.3 * back
+        orbHalo.scale.set(haloSize, haloSize, 1)
+        scratchColor.setRGB(0.78, 1, 0.45, THREE.SRGBColorSpace)
+        averageColor.lerp(scratchColor, fireflyAmount * 0.9)
+        maxAvg = Math.max(maxAvg, fireflyAmount * (0.38 + 0.3 * pulse))
+      } else {
+        orbGroup.visible = false
+      }
 
       // Diffuser: frosted white when off, glowing zones when on.
       diffuserMaterial.emissiveIntensity = smoothLevel * 1.12
