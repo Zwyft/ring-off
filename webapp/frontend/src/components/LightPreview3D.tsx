@@ -407,7 +407,8 @@ const HALLOWEEN_VENOM_PALETTE: [number, ByteRgb][] = [
   [255, [0, 220, 60]],
 ]
 
-const HALLOWEEN_EYES_PALETTE: [number, ByteRgb][] = [
+// Shared by Halloween-Eyes, Valentine-Sweet, and Christmas-Dance.
+const RED_GREEN_BLUE_PALETTE: [number, ByteRgb][] = [
   [0, [255, 0, 0]],
   [128, [0, 255, 0]],
   [255, [0, 0, 255]],
@@ -433,12 +434,6 @@ const HALLOWEEN_MAGIC_PALETTE: [number, ByteRgb][] = [
   [255, [85, 0, 171]],
 ]
 
-const VALENTINE_SWEET_PALETTE: [number, ByteRgb][] = [
-  [0, [255, 0, 0]],
-  [128, [0, 255, 0]],
-  [255, [0, 0, 255]],
-]
-
 const VALENTINE_BLUSH_PALETTE: [number, ByteRgb][] = [
   [0, [255, 100, 0]],
   [64, [255, 192, 203]],
@@ -451,12 +446,6 @@ const VALENTINE_VELVET_COLORS: ByteRgb[] = [
   [255, 64, 128],
   [220, 30, 80],
   [180, 0, 60],
-]
-
-const CHRISTMAS_DANCE_PALETTE: [number, ByteRgb][] = [
-  [0, [255, 0, 0]],
-  [128, [0, 255, 0]],
-  [255, [0, 0, 255]],
 ]
 
 const CHRISTMAS_JUMP_COLORS: ByteRgb[] = [
@@ -1986,10 +1975,10 @@ export function halloweenEyeFrame(): RGB[] {
     if (d3 > 0) sum += 1 / d3
     if (sum > 0.1) {
       const mapped = Math.min(255, Math.floor((sum * 255) / 3))
-      const [r, g, b] = paletteColorBytes(HALLOWEEN_EYES_PALETTE, mapped)
+      const [r, g, b] = paletteColorBytes(RED_GREEN_BLUE_PALETTE, mapped)
       colors[index] = byteRgb(r, g, Math.min(255, Math.floor((b * b) / 150 + b * 3.2)))
     } else {
-      colors[index] = paletteRgb(HALLOWEEN_EYES_PALETTE, 0)
+      colors[index] = paletteRgb(RED_GREEN_BLUE_PALETTE, 0)
     }
   }
   return colors
@@ -2099,7 +2088,7 @@ export function halloweenEyesFrame(elapsedMs: number): RGB[] {
     if (d3 > 0) sum += 1 / d3
     let mapped = 0
     if (sum > 0.1) mapped = Math.min(255, Math.floor((sum * 255) / 3))
-    colors[index] = paletteRgb(HALLOWEEN_EYES_PALETTE, mapped)
+    colors[index] = paletteRgb(RED_GREEN_BLUE_PALETTE, mapped)
   }
   return colors
 }
@@ -2305,10 +2294,10 @@ export function christmasCaneFrame(elapsedMs: number): RGB[] {
 export function christmasHoneyFrame(elapsedMs: number): RGB[] {
   const { frameMs } = frameClock(elapsedMs, CHRISTMAS_HONEY_FRAME_MS)
   const tf = (256 - 200) / 10
-  const fCycle = Math.floor((tf * 6.6 * 65536) / 65.536)
-  const t1Cycle = Math.floor((tf * 9.8 * 65536) / 65.536)
-  const t2Cycle = Math.floor((tf * 12.5 * 65536) / 65.536)
-  const t4Cycle = Math.floor((tf * 0.66 * 65536) / 65.536)
+  const fCycle = Math.floor(tf * 6.6 / 65.536 * 65536)
+  const t1Cycle = Math.floor(tf * 9.8 / 65.536 * 65536)
+  const t2Cycle = Math.floor(tf * 12.5 / 65.536 * 65536)
+  const t4Cycle = Math.floor(tf * 0.66 / 65.536 * 65536)
   const f = wave01(mod(frameMs, fCycle) / fCycle) * 5 + 2
   const t1 = wave01(mod(frameMs, t1Cycle) / t1Cycle) * Math.PI * 2
   const t2 = wave01(mod(frameMs, t2Cycle) / t2Cycle) * Math.PI * 2
@@ -2348,7 +2337,7 @@ export class ChristmasDanceSim {
         if (d < 5) {
           let fade = 1 - d * fadeFactor * 0.4
           if (fade < 0) fade = 0
-          const [r, g, b] = paletteColorBytes(CHRISTMAS_DANCE_PALETTE, mod(index * 5 + (i + 1) * 30, 255))
+          const [r, g, b] = paletteColorBytes(RED_GREEN_BLUE_PALETTE, mod(index * 5 + (i + 1) * 30, 255))
           colorR += r * fade
           colorG += g * fade
           colorB += b * fade
@@ -2417,7 +2406,7 @@ export function valentineSweetFrame(elapsedMs: number): RGB[] {
     const wavePos = (index * 64 + step) % 256
     const bri = sin8(wavePos) / 255
     const z = Math.floor((index * 256) / ZONE_COUNT)
-    const [pr, pg, pb] = paletteColorBytes(VALENTINE_SWEET_PALETTE, z)
+    const [pr, pg, pb] = paletteColorBytes(RED_GREEN_BLUE_PALETTE, z)
     colors[index] = byteRgb(
       Math.floor(255 * (1 - bri) + pr * bri),
       Math.floor(255 * (1 - bri) + pg * bri),
@@ -2427,21 +2416,25 @@ export function valentineSweetFrame(elapsedMs: number): RGB[] {
   return colors
 }
 
-export function valentineBerryFrame(elapsedMs: number): RGB[] {
-  const { frameIndex } = frameClock(elapsedMs, VALENTINE_BERRY_FRAME_MS)
-  const speed = 50 / 255 / 2
-  const n = frameIndex + 1
-  const startingPoint = ((((n - 1) % 511) + 1) * speed)
-  const blockLength = ZONE_COUNT / 8
-  const red = byteRgb(255, 0, 0)
-  const white = byteRgb(255, 255, 255)
-  const colors: RGB[] = new Array(ZONE_COUNT)
-  for (let index = 0; index < ZONE_COUNT; index++) {
-    const adjusted = mod(index + Math.floor(startingPoint), ZONE_COUNT)
-    const blockPosition = Math.floor(adjusted / blockLength)
-    colors[index] = blockPosition % 2 === 0 ? red : white
+export class ValentineBerrySim {
+  private startingPoint = 0
+  private readonly speed = 50 / 255 / 2
+  private readonly blockLength = ZONE_COUNT / 8
+
+  tick(): RGB[] {
+    // Direct port of the AiDot Valentine-Berry LScript (24 ms frames).
+    if (this.startingPoint > ZONE_COUNT) this.startingPoint = 0
+    this.startingPoint += this.speed
+    const red = byteRgb(255, 0, 0)
+    const white = byteRgb(255, 255, 255)
+    const colors: RGB[] = new Array(ZONE_COUNT)
+    for (let index = 0; index < ZONE_COUNT; index++) {
+      const adjusted = mod(index + Math.floor(this.startingPoint), ZONE_COUNT)
+      const blockPosition = Math.floor(adjusted / this.blockLength)
+      colors[index] = blockPosition % 2 === 0 ? red : white
+    }
+    return colors
   }
-  return colors
 }
 
 export class ValentineVelvetSim {
@@ -2497,20 +2490,17 @@ export function valentineBlushFrame(elapsedMs: number): RGB[] {
   return colors
 }
 
-export function winterFrame(elapsedMs: number): RGB[] {
-  const { frameIndex } = frameClock(elapsedMs, WINTER_FRAME_MS)
-  const offset = (frameIndex + 1) % 40
+function verticalGradientColors(offset: number, table: ByteRgb[]): RGB[] {
   const gradientHeight = 40
-  const segmentSize = gradientHeight / (WINTER_COLORS.length - 1)
+  const segmentSize = gradientHeight / (table.length - 1)
   const colors: RGB[] = new Array(ZONE_COUNT)
   for (let index = 0; index < ZONE_COUNT; index++) {
-    const y = index % GRID_ROWS
-    const pos = mod(y + offset, gradientHeight)
-    let ci = Math.floor(pos / segmentSize)
-    if (ci >= WINTER_COLORS.length - 1) ci = WINTER_COLORS.length - 2
-    const t = (pos % segmentSize) / segmentSize
-    const a = WINTER_COLORS[ci]
-    const b = WINTER_COLORS[ci + 1]
+    const y = mod((index % GRID_ROWS) + offset, gradientHeight)
+    let ci = Math.floor(y / segmentSize)
+    if (ci >= table.length - 1) ci = table.length - 2
+    const t = (y % segmentSize) / segmentSize
+    const a = table[ci]
+    const b = table[ci + 1]
     colors[index] = byteRgb(
       Math.floor(lerp(a[0], b[0], t)),
       Math.floor(lerp(a[1], b[1], t)),
@@ -2520,26 +2510,14 @@ export function winterFrame(elapsedMs: number): RGB[] {
   return colors
 }
 
+export function winterFrame(elapsedMs: number): RGB[] {
+  const { frameIndex } = frameClock(elapsedMs, WINTER_FRAME_MS)
+  return verticalGradientColors((frameIndex + 1) % 40, WINTER_COLORS)
+}
+
 export function springFrame(elapsedMs: number): RGB[] {
   const { frameIndex } = frameClock(elapsedMs, SPRING_FRAME_MS)
-  const offset = Math.floor((frameIndex + 1) / 2) % 40
-  const gradientHeight = 40
-  const segmentSize = gradientHeight / (SPRING_COLORS.length - 1)
-  const colors: RGB[] = new Array(ZONE_COUNT)
-  for (let index = 0; index < ZONE_COUNT; index++) {
-    const y = mod((index % GRID_ROWS) + offset, gradientHeight)
-    let ci = Math.floor(y / segmentSize)
-    if (ci >= SPRING_COLORS.length - 1) ci = SPRING_COLORS.length - 2
-    const t = (y % segmentSize) / segmentSize
-    const a = SPRING_COLORS[ci]
-    const b = SPRING_COLORS[ci + 1]
-    colors[index] = byteRgb(
-      Math.floor(lerp(a[0], b[0], t)),
-      Math.floor(lerp(a[1], b[1], t)),
-      Math.floor(lerp(a[2], b[2], t)),
-    )
-  }
-  return colors
+  return verticalGradientColors(Math.floor((frameIndex + 1) / 2) % 40, SPRING_COLORS)
 }
 
 export function thanksgivingFrame(elapsedMs: number): RGB[] {
@@ -2594,7 +2572,9 @@ export function thanksgivingSpreadFrame(elapsedMs: number): RGB[] {
 
 export function grinchFrame(elapsedMs: number): RGB[] {
   const { frameIndex } = frameClock(elapsedMs, GRINCH_FRAME_MS)
-  const chaserPosition = Math.floor((frameIndex + 1) / 5) % ZONE_COUNT
+  // The script advances once the 100 ms accumulator passes 100 ms; the first
+  // frame has no delta, so the step lands every 5 frames from frame 5.
+  const chaserPosition = Math.floor(frameIndex / 5) % ZONE_COUNT
   const headHue = 84 / 255
   const tailHue = 0
   const backgroundHue = 168 / 255
@@ -3610,6 +3590,7 @@ export default function LightPreview3D(props: Props) {
     let pumpkinSim: HalloweenPumpkinSim | null = null
     let christmasDanceSim: ChristmasDanceSim | null = null
     let valentineVelvetSim: ValentineVelvetSim | null = null
+    let valentineBerrySim: ValentineBerrySim | null = null
     let scriptMs = 0
     let scriptAccumulator = 0
     let scriptColors: RGB[] | null = null
@@ -3698,6 +3679,7 @@ export default function LightPreview3D(props: Props) {
         pumpkinSim = effectScriptKind === 'halloween-pumpkin' ? new HalloweenPumpkinSim() : null
         christmasDanceSim = effectScriptKind === 'christmas-dance' ? new ChristmasDanceSim() : null
         valentineVelvetSim = effectScriptKind === 'valentine-velvet' ? new ValentineVelvetSim() : null
+        valentineBerrySim = effectScriptKind === 'valentine-berry' ? new ValentineBerrySim() : null
         scriptMs = 0
         scriptAccumulator = 0
         scriptColors = null
@@ -3871,9 +3853,6 @@ export default function LightPreview3D(props: Props) {
         } else if (effectScriptKind === 'valentine-sweet') {
           fireflyFrameCurrent = null
           colors = valentineSweetFrame(elapsedMs)
-        } else if (effectScriptKind === 'valentine-berry') {
-          fireflyFrameCurrent = null
-          colors = valentineBerryFrame(elapsedMs)
         } else if (effectScriptKind === 'valentine-blush') {
           fireflyFrameCurrent = null
           colors = valentineBlushFrame(elapsedMs)
@@ -3928,6 +3907,17 @@ export default function LightPreview3D(props: Props) {
               while (scriptAccumulator >= VALENTINE_VELVET_FRAME_MS) {
                 scriptAccumulator -= VALENTINE_VELVET_FRAME_MS
                 scriptColors = valentineVelvetSim.tick()
+              }
+            }
+          } else if (effectScriptKind === 'valentine-berry' && valentineBerrySim) {
+            if (!scriptColors) {
+              scriptColors = valentineBerrySim.tick()
+              scriptAccumulator = 0
+            } else {
+              scriptAccumulator += dt * 1000
+              while (scriptAccumulator >= VALENTINE_BERRY_FRAME_MS) {
+                scriptAccumulator -= VALENTINE_BERRY_FRAME_MS
+                scriptColors = valentineBerrySim.tick()
               }
             }
           } else if (effectScriptKind === 'stacker' && stackerSim) {
@@ -4183,6 +4173,7 @@ export default function LightPreview3D(props: Props) {
         pumpkinSim = null
         christmasDanceSim = null
         valentineVelvetSim = null
+        valentineBerrySim = null
         scriptColors = null
         topCap.visible = false
       }
