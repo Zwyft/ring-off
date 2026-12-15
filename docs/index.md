@@ -25,7 +25,7 @@ Ring Off is a self-hosted dashboard for Ring doorbells and cameras. It gives you
 | [Environment variables](/configuration/environment) | Every variable the webapp and recorder read |
 | [Settings in the web UI](/configuration/settings) | Recording, notifications, password, cameras |
 | [Ports & security](/configuration/ports) | Published ports, the Docker socket, broker authentication |
-| Guides | [Streaming](/guides/streaming), [recording & NAS](/guides/recording), [notifications](/guides/notifications), [Home Assistant](/guides/home-assistant), [existing MQTT broker](/guides/mqtt-broker) |
+| Guides | [Streaming](/guides/streaming), [HTTPS & two-way talk](/guides/https-talk), [recording & NAS](/guides/recording), [notifications](/guides/notifications), [Home Assistant](/guides/home-assistant), [existing MQTT broker](/guides/mqtt-broker) |
 | [Troubleshooting](/troubleshooting) | Symptoms, causes and fixes for the common problems |
 | [Development](/development) | Branches, building from source, tests |
 

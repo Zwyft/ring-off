@@ -27,6 +27,17 @@ Die Spalte **Dienst** zeigt, welcher Container eine Variable liest. Wo es beide 
 
 `TZ` ist die Ausnahme: Die Compose-Datei liest sie aus deiner Shell oder aus einer `.env` daneben, also funktioniert auch `TZ=Europe/Berlin docker compose up -d`.
 
+## Optionaler HTTPS-Dienst {#https-service}
+
+Diese zwei Variablen liest `docker-compose.yml` für den optionalen Dienst `caddy`. Webapp und Recorder lesen sie nicht.
+
+| Variable | Dienst | Standard | Beschreibung |
+|---|---|---|---|
+| `RING_OFF_HTTPS_HOST` | caddy | `localhost` | Hostname oder IP-Adresse in der Browser-URL. Caddy nutzt sie im Zertifikat. |
+| `HTTPS_PORT` | caddy | `8443` | Host-Port für HTTPS. Der Container lauscht immer auf 8443. |
+
+Siehe [HTTPS & Gegensprechen](/de/guides/https-talk).
+
 ## Häufig geändert {#commonly-changed}
 
 | Variable | Dienst | Standard | Beschreibung |

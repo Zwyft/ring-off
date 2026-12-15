@@ -28,6 +28,7 @@ function sidebarEn(): DefaultTheme.SidebarItem[] {
       text: 'Guides',
       items: [
         { text: 'Live streaming', link: '/guides/streaming' },
+        { text: 'HTTPS & two-way talk', link: '/guides/https-talk' },
         { text: 'Recording & NAS', link: '/guides/recording' },
         { text: 'Push notifications', link: '/guides/notifications' },
         { text: 'Home Assistant', link: '/guides/home-assistant' },
@@ -67,6 +68,7 @@ function sidebarDe(): DefaultTheme.SidebarItem[] {
       text: 'Anleitungen',
       items: [
         { text: 'Live-Streaming', link: '/de/guides/streaming' },
+        { text: 'HTTPS & Gegensprechen', link: '/de/guides/https-talk' },
         { text: 'Aufnahmen & NAS', link: '/de/guides/recording' },
         { text: 'Push-Benachrichtigungen', link: '/de/guides/notifications' },
         { text: 'Home Assistant', link: '/de/guides/home-assistant' },

@@ -2,12 +2,13 @@
 
 ## Ports der Dienste {#service-ports}
 
-Nur zwei Ports sind freigegeben. Alles andere läuft über das Docker-Netzwerk.
+Standardmäßig sind zwei Ports freigegeben. Mit dem optionalen HTTPS-Dienst gibt Caddy einen dritten Port frei. Alles andere läuft über das Docker-Netzwerk.
 
 | Dienst | Port | Freigegeben | Zweck |
 |---|---|---|---|
 | webapp | **8080** | ja | Weboberfläche + API |
-| go2rtc | **8555** tcp+udp | ja | WebRTC-Video – der Browser verbindet sich hier direkt für das Live-Bild |
+| go2rtc | **8555** tcp+udp | ja | WebRTC-Medien – der Browser verbindet sich hier direkt für Live-Bild und Gegensprechen |
+| caddy | **8443** | optional | HTTPS-Frontend für Gegensprechen (`--profile https`) |
 | go2rtc | 1984 | nein | Oberfläche und API von go2rtc; die Webapp leitet weiter, was sie braucht |
 | mosquitto | 1883 | nein | MQTT-Broker |
 | ring-mqtt | 8554 | nein | RTSP-Streams |
@@ -18,6 +19,8 @@ WebRTC bevorzugt UDP und weicht auf TCP aus. Wer nur eines freigibt, sperrt Brow
 :::
 
 Ring Off sagt dem Browser, dass er Port 8555 unter demselben Hostnamen erreicht, mit dem du das Dashboard geöffnet hast. Nutzt du einen Reverse Proxy auf einem **anderen** Rechner, setze [`WEBRTC_CANDIDATE_HOST`](/de/configuration/environment#commonly-changed) bei der Webapp auf die IP des Docker-Hosts.
+
+Der optionale Dienst `caddy` ergänzt HTTPS auf Port 8443; Port 8080 bleibt erhalten. Starte ihn mit `docker compose --profile https up -d`. Siehe [HTTPS & Gegensprechen](/de/guides/https-talk).
 
 ### Warum die anderen geschlossen bleiben {#why-the-others-stay-closed}
 

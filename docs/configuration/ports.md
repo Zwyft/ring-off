@@ -2,12 +2,13 @@
 
 ## Service ports
 
-Only two ports are published. Everything else talks over the Docker network.
+Two ports are published by default. With the optional HTTPS service, Caddy publishes a third port. Everything else talks over the Docker network.
 
 | Service | Port | Published | Purpose |
 |---|---|---|---|
 | webapp | **8080** | yes | Web UI + API |
-| go2rtc | **8555** tcp+udp | yes | WebRTC media — the browser connects here directly for live video |
+| go2rtc | **8555** tcp+udp | yes | WebRTC media — the browser connects here directly for live video and two-way talk |
+| caddy | **8443** | optional | HTTPS front end for two-way talk (`--profile https`) |
 | go2rtc | 1984 | no | go2rtc UI and API; the webapp proxies what it needs |
 | mosquitto | 1883 | no | MQTT broker |
 | ring-mqtt | 8554 | no | RTSP streams |
@@ -18,6 +19,8 @@ WebRTC prefers UDP and falls back to TCP. Mapping only one leaves browsers unabl
 :::
 
 Ring Off tells the browser to reach 8555 on the same host name you opened the dashboard with. If you use a reverse proxy on a **different** machine, set [`WEBRTC_CANDIDATE_HOST`](/configuration/environment#commonly-changed) on the webapp to the Docker host's IP.
+
+The optional `caddy` service adds HTTPS on port 8443 and keeps port 8080. Start it with `docker compose --profile https up -d`. See [HTTPS & two-way talk](/guides/https-talk).
 
 ### Why the others stay closed
 

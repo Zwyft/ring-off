@@ -148,6 +148,14 @@ docker compose restart mosquitto
 
 **Lösung:** Auf 1.2.2 oder neuer aktualisieren.
 
+## Gegensprechen funktioniert nicht {#two-way-talk-does-not-work}
+
+1. **Öffne das Dashboard über HTTPS oder localhost.** Browser blockieren das Mikrofon bei einfachem HTTP. Starte den optionalen Dienst `caddy` (Port 8443) und öffne die `https://`-Adresse. Siehe [HTTPS & Gegensprechen](/de/guides/https-talk).
+2. **Erlaube den Mikrofonzugriff.** Erlaube ihn für die Seite im Browser und prüfe die Mikrofon-Einstellung deines Betriebssystems. Wähle dann **Try again** im Gesprächsfenster.
+3. **Prüfe `go2rtc` und Port 8555.** Gegensprechen nutzt WebRTC-Medien auf Port 8555 (TCP und UDP). Prüfe `docker compose logs go2rtc` und ob der Browser diesen Port erreicht.
+4. **Prüfe die Kamera.** Die Klingel oder Kamera braucht einen Lautsprecher. Siehe [Kein Live-Bild / schwarzer Bildschirm](#no-live-stream-black-screen), falls auch das Live-Bild fehlt.
+5. **Prüfe das Browser-Zertifikat.** Bei einem lokalen Caddy-Zertifikat installiere das Root-Zertifikat auf dem Gerät, das das Dashboard öffnet.
+
 ## Immer noch nicht gelöst? {#still-stuck}
 
 [Eröffne ein Issue](https://github.com/m4rcelnoel/ring-off/issues) mit deiner Ring-Off-Version, dem Kameramodell und den passenden Zeilen aus `docker compose logs`.

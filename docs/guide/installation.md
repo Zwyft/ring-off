@@ -67,6 +67,8 @@ services:
     profiles: ["disabled"]
 ```
 
+`caddy` (HTTPS for two-way talk) is off by default. Start it with `docker compose --profile https up -d`. See [HTTPS & two-way talk](/guides/https-talk).
+
 ## Local changes belong in the override file
 
 Never edit `docker-compose.yml` itself — it is replaced on every update. Put NAS paths, extra ports and environment variables into `docker-compose.override.yml`, which Compose loads automatically and git ignores:

@@ -44,8 +44,9 @@ Ring Off ist ein kleiner Stack aus Containern. Nur die Weboberfläche und der We
 | **ring-mqtt** | `tsightler/ring-mqtt` | Spricht mit der Ring-Cloud, meldet den Gerätestatus über MQTT und stellt die Kamerabilder per RTSP bereit |
 | **go2rtc** | `alexxit/go2rtc` | Leitet die RTSP-Streams als WebRTC oder MSE an den Browser weiter |
 | **mosquitto** | `eclipse-mosquitto` | MQTT-Broker, der alles verbindet |
+| **caddy** (optional) | `caddy` | HTTPS-Frontend auf Port 8443 für das Gegensprechen (`--profile https`) |
 
-`go2rtc` und `recorder` sind optional – siehe [Optionale Dienste](/de/guide/installation#optional-services).
+`go2rtc` und `recorder` sind standardmäßig dabei. `caddy` ist optional – siehe [Optionale Dienste](/de/guide/installation#optional-services) und [HTTPS & Gegensprechen](/de/guides/https-talk).
 
 ## Wo deine Daten liegen {#where-your-data-lives}
 
@@ -54,6 +55,7 @@ data/                 von git ignoriert
 ├── ring-mqtt/        config.json (RTSP-Zugangsdaten), ring-state.json (Ring-Token)
 ├── webapp/           settings.json, events.json, snapshots/
 ├── videos/           aufgenommene MP4-Clips (oder ein NAS, siehe Aufnahmen & NAS)
+├── caddy/            lokale Zertifizierungsstelle und Zertifikate (HTTPS-Dienst)
 └── mosquitto/        Broker-Daten
 config/go2rtc.yaml    Kamera-Streams, von der Webapp gepflegt (von git ignoriert)
 ```

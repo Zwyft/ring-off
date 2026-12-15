@@ -129,9 +129,12 @@ services:
     ports:
       - "${HTTPS_PORT:-8443}:8443"
     volumes:
-      - ./config:/etc/caddy:ro
+      # Only the two Caddyfiles, not the whole config folder: that folder also
+      # holds go2rtc.yaml with your camera device IDs.
+      - ./config/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./config/Caddyfile.cert:/etc/caddy/Caddyfile.cert:ro
+      # Caddy's local certificate authority and certificates.
       - ./data/caddy:/data
-      - ./data/caddy-config:/config
     environment:
       # Must match the host name or IP in the browser URL. Caddy uses it in the
       # certificate. The default, localhost, covers the same machine only.

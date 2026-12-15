@@ -69,6 +69,8 @@ services:
     profiles: ["disabled"]
 ```
 
+`caddy` (HTTPS für das Gegensprechen) ist standardmäßig aus. Starte ihn mit `docker compose --profile https up -d`. Siehe [HTTPS & Gegensprechen](/de/guides/https-talk).
+
 ## Eigene Änderungen gehören in die Override-Datei {#local-changes-belong-in-the-override-file}
 
 Bearbeite nie `docker-compose.yml` selbst – sie wird bei jedem Update ersetzt. NAS-Pfade, zusätzliche Ports und Umgebungsvariablen gehören in `docker-compose.override.yml`. Compose lädt sie automatisch, git ignoriert sie:

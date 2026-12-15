@@ -27,6 +27,17 @@ The **Service** column says which container reads a variable. Where both do — 
 
 `TZ` is the one exception: the compose file reads it from your shell or an `.env` file next to it, so `TZ=Europe/Berlin docker compose up -d` also works.
 
+## Optional HTTPS service {#https-service}
+
+These two variables are read by `docker-compose.yml` for the optional `caddy` service. The webapp and recorder do not read them.
+
+| Variable | Service | Default | Description |
+|---|---|---|---|
+| `RING_OFF_HTTPS_HOST` | caddy | `localhost` | Host name or IP address in the browser URL. Caddy uses it in the certificate. |
+| `HTTPS_PORT` | caddy | `8443` | Host port for HTTPS. The container always listens on 8443. |
+
+See [HTTPS & two-way talk](/guides/https-talk).
+
 ## Commonly changed
 
 | Variable | Service | Default | Description |

@@ -148,6 +148,14 @@ docker compose restart mosquitto
 
 **Fix:** Update to 1.2.2 or later.
 
+## Two-way talk does not work {#two-way-talk-does-not-work}
+
+1. **Open the dashboard over HTTPS or localhost.** Browsers block the microphone on plain HTTP. Start the optional `caddy` service (port 8443) and open the `https://` address. See [HTTPS & two-way talk](/guides/https-talk).
+2. **Allow microphone access.** Allow it for the site in your browser and check the microphone privacy setting of your operating system. Then select **Try again** in the talk panel.
+3. **Check `go2rtc` and port 8555.** Talk uses WebRTC media on port 8555 (TCP and UDP). Check `docker compose logs go2rtc` and that the browser can reach that port.
+4. **Check the camera.** The doorbell or camera needs a speaker. See [No live stream / black screen](#no-live-stream-black-screen) if the live picture also fails.
+5. **Check the browser certificate.** With a local Caddy certificate, install the root certificate on the device that opens the dashboard.
+
 ## Still stuck?
 
 [Open an issue](https://github.com/m4rcelnoel/ring-off/issues) with your Ring Off version, the camera model and the relevant lines from `docker compose logs`.
