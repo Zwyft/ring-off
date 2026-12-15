@@ -26,6 +26,10 @@ type SidebarTab = 'events' | 'recordings' | 'ha'
 // screen. min(100%, …) keeps a single column from overflowing small phones.
 const CAMERA_GRID =
   'grid items-start gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,340px),1fr))]'
+// The light card shares the row with the Front Door camera, so allow a
+// narrower track and keep both cards side by side on a narrow window.
+const CAMERA_LIGHT_GRID =
+  'grid items-start gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,280px),1fr))]'
 
 const SIDEBAR_TABS = [
   { key: 'events',     label: 'Events',     icon: Bell },
@@ -79,9 +83,7 @@ export default function Dashboard() {
   const chimes = Object.values(deviceStates).filter(d => d.type === 'chime')
   const lightsReady = !!lights && lights.configured && lights.status !== 'connecting' &&
     lights.status !== 'error' && lights.lights.length > 0
-  const frontDoorIndex = cameras.length > 0
-    ? Math.max(0, cameras.findIndex(cam => /front\s*door/i.test(cam.name)))
-    : -1
+  const frontDoorIndex = Math.max(0, cameras.findIndex(cam => /front\s*door/i.test(cam.name)))
 
   return (
     <div className="flex h-screen h-[100dvh] flex-col">
@@ -131,7 +133,7 @@ export default function Dashboard() {
               <span className="text-sm">No cameras found — is ring-mqtt running?</span>
             </div>
           ) : (
-            <div className={CAMERA_GRID}>
+            <div className={lightsReady ? CAMERA_LIGHT_GRID : CAMERA_GRID}>
               {cameras.map((cam, index) => (
                 <Fragment key={cam.id}>
                   <CameraCard
@@ -139,7 +141,7 @@ export default function Dashboard() {
                     onExpand={setExpandedCamera}
                     deviceState={cameraDeviceState(cam)}
                   />
-                  {index === frontDoorIndex && lightsReady && lights!.lights.map(light => (
+                  {index === frontDoorIndex && lightsReady && lights?.lights.map(light => (
                     <LightCard key={light.id} light={light} />
                   ))}
                 </Fragment>
