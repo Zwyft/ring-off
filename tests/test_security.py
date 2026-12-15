@@ -99,8 +99,10 @@ def test_talk_creates_a_go2rtc_ring_stream(app, monkeypatch):
     seen = {}
 
     class FakeResponse:
+        def __init__(self, data):
+            self.data = data
         def json(self):
-            return {"talk_front_door": {}}
+            return self.data
 
     class FakeClient:
         def __init__(self, **kw):
@@ -111,13 +113,18 @@ def test_talk_creates_a_go2rtc_ring_stream(app, monkeypatch):
             return False
         def delete(self, url, params=None):
             seen["delete"] = (url, params)
-            return FakeResponse()
+            return FakeResponse({})
         def put(self, url, params=None):
             seen["put"] = (url, params)
-            return FakeResponse()
-        def get(self, url):
+            return FakeResponse({})
+        def get(self, url, params=None):
             seen["get"] = url
-            return FakeResponse()
+            if url.endswith("/api/ring"):
+                return FakeResponse({"sources": [{
+                    "name": "Front Door",
+                    "url": "ring:?camera_id=800148992&device_id=abc&refresh_token=token",
+                }]})
+            return FakeResponse({"talk_front_door": {}})
 
     monkeypatch.setattr(app.httpx, "Client", FakeClient)
     response = client(app).post("/api/cameras/abc/talk")
@@ -126,6 +133,7 @@ def test_talk_creates_a_go2rtc_ring_stream(app, monkeypatch):
     assert response.json() == {"stream": "talk_front_door"}
     assert seen["delete"][1]["src"] == "talk_front_door"
     assert seen["put"][1]["name"] == "talk_front_door"
+    assert "camera_id=800148992" in seen["put"][1]["src"]
     assert "refresh_token=token" in seen["put"][1]["src"]
 
 

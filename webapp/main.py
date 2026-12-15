@@ -1609,9 +1609,20 @@ async def prepare_camera_talk(device_id: str):
         raise HTTPException(409, "Ring is not signed in")
 
     talk_name = f"talk_{stream}"
-    src = f"ring:?device_id={device_id}&refresh_token={token}"
     try:
-        with httpx.Client(timeout=10) as client:
+        with httpx.Client(timeout=30) as client:
+            # go2rtc's Ring source needs both camera_id and device_id. Its
+            # discovery endpoint returns the complete source and may refresh
+            # the token, so use that URL instead of building one by hand.
+            discovery = client.get(f"{GO2RTC_URL}/api/ring",
+                                   params={"refresh_token": token}).json()
+            sources = discovery.get("sources") or []
+            source = next((item for item in sources
+                           if f"device_id={device_id}" in item.get("url", "")), None)
+            if not source:
+                raise HTTPException(502, "go2rtc did not find this Ring camera")
+            src = source["url"].replace("&snapshot", "")
+
             # A 400 is expected here: go2rtc.yaml is mounted read-only, so the
             # stream is added in memory but cannot be persisted. Check the
             # running list instead of trusting the status code. Remove first so
@@ -1620,6 +1631,8 @@ async def prepare_camera_talk(device_id: str):
             client.put(f"{GO2RTC_URL}/api/streams",
                        params={"name": talk_name, "src": src})
             streams = client.get(f"{GO2RTC_URL}/api/streams").json()
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(502, f"Could not prepare two-way talk: {e}")
 
