@@ -110,24 +110,23 @@ def make_manager(overrides=None, device=None, get_settings=None):
     return manager, dc, store, broadcasts
 
 
-class FakeResponseError(Exception):
-    def __init__(self, status):
-        super().__init__("response error")
-        self.status = status
-
-
 def test_login_refusals_are_not_retried():
+    class ClientResponseError(Exception):
+        def __init__(self, status):
+            super().__init__("response error")
+            self.status = status
+
     class AidotUserOrPassIncorrect(Exception):
         pass
 
     class NetworkError(Exception):
         pass
 
-    assert is_auth_error(FakeResponseError(400)) is True
-    assert is_auth_error(FakeResponseError(429)) is True
+    assert is_auth_error(ClientResponseError(400)) is True
+    assert is_auth_error(ClientResponseError(429)) is True
     assert is_auth_error(AidotUserOrPassIncorrect()) is True
     assert is_auth_error(NetworkError()) is False
-    assert "locks the account" in friendly_error(FakeResponseError(400))
+    assert "locks the account" in friendly_error(ClientResponseError(400))
     assert "e-mail or password" in friendly_error(AidotUserOrPassIncorrect())
 
 
