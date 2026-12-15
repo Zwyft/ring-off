@@ -1590,6 +1590,44 @@ async def get_cameras():
 
 # ── Linkind / AiDot lights ────────────────────────────────────────────────────
 
+@app.post("/api/cameras/{device_id}/talk")
+async def prepare_camera_talk(device_id: str):
+    """Create a short-lived go2rtc Ring source that supports return audio.
+
+    ring-mqtt's RTSP stream is receive-only. go2rtc's native Ring source has a
+    backchannel, so two-way talk uses a separate stream. The source is kept in
+    go2rtc memory only: the refresh token must not be written to go2rtc.yaml.
+    """
+    stream = next((name for name, dev in go2rtc_streams().items()
+                   if dev == device_id), None)
+    if not stream:
+        raise HTTPException(404, "Camera not found")
+
+    token = (load_ring_state().get("ring_token")
+             or load_ring_config().get("ring_token"))
+    if not token:
+        raise HTTPException(409, "Ring is not signed in")
+
+    talk_name = f"talk_{stream}"
+    src = f"ring:?device_id={device_id}&refresh_token={token}"
+    try:
+        with httpx.Client(timeout=10) as client:
+            # A 400 is expected here: go2rtc.yaml is mounted read-only, so the
+            # stream is added in memory but cannot be persisted. Check the
+            # running list instead of trusting the status code. Remove first so
+            # a rotated Ring token replaces the old source.
+            client.delete(f"{GO2RTC_URL}/api/streams", params={"src": talk_name})
+            client.put(f"{GO2RTC_URL}/api/streams",
+                       params={"name": talk_name, "src": src})
+            streams = client.get(f"{GO2RTC_URL}/api/streams").json()
+    except Exception as e:
+        raise HTTPException(502, f"Could not prepare two-way talk: {e}")
+
+    if talk_name not in streams:
+        raise HTTPException(502, "go2rtc did not accept the talk stream")
+    return {"stream": talk_name}
+
+
 @app.get("/api/lights")
 async def get_lights():
     return lights.snapshot()
@@ -1800,12 +1838,14 @@ async def get_ha_entities():
 # ── Recordings browser ────────────────────────────────────────────────────────
 
 @app.get("/api/recordings")
-async def get_recordings():
+async def get_recordings(device_id: str | None = None):
     if not VIDEO_PATH.exists():
         return []
     clips = []
     for device_dir in sorted(VIDEO_PATH.iterdir()):
         if not device_dir.is_dir():
+            continue
+        if device_id and device_dir.name != device_id:
             continue
         for clip in sorted(device_dir.glob("*.mp4"), reverse=True):
             stat = clip.stat()

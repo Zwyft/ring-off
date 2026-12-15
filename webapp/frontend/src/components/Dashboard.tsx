@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Separator } from '@/components/ui/separator'
 import CameraCard, { VideoPlayer } from '@/components/CameraCard'
+import DoorbellAnswerCard from '@/components/DoorbellAnswerCard'
 import { useAspect } from '@/lib/aspect'
 import ChimeCard from '@/components/ChimeCard'
 import LightCard from '@/components/LightCard'
@@ -84,6 +85,14 @@ export default function Dashboard() {
   const lightsReady = !!lights && lights.configured && lights.status !== 'connecting' &&
     lights.status !== 'error' && lights.lights.length > 0
   const frontDoorIndex = Math.max(0, cameras.findIndex(cam => /front\s*door/i.test(cam.name)))
+  const frontDoorCamera = cameras[frontDoorIndex]
+  const latestDing = frontDoorCamera
+    ? events.find(ev => ev.kind === 'ding' && (
+        ev.device_id === frontDoorCamera.id ||
+        ev.device_id === frontDoorCamera.stream ||
+        ev.device_id === frontDoorCamera.device_id
+      ))
+    : undefined
 
   return (
     <div className="flex h-screen h-[100dvh] flex-col">
@@ -150,6 +159,10 @@ export default function Dashboard() {
 
         {/* Camera grid */}
         <main className="flex-1 overflow-y-auto p-4 pb-24 lg:p-6">
+          {frontDoorCamera && (
+            <DoorbellAnswerCard camera={frontDoorCamera} latestDing={latestDing} />
+          )}
+
           <div className="mb-4 flex items-center justify-between">
             <h2 className="font-semibold text-sm text-muted-foreground uppercase tracking-widest">Cameras</h2>
             <span className="text-xs text-muted-foreground">{cameras.length} device{cameras.length !== 1 ? 's' : ''}</span>

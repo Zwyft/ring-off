@@ -80,6 +80,55 @@ def test_events_websocket_is_open_without_a_password(app):
         assert ws.receive_json()["type"] == "history"
 
 
+def test_talk_rejects_an_unknown_camera(app):
+    assert client(app).post("/api/cameras/nope/talk").status_code == 404
+
+
+def test_talk_requires_a_ring_token(app):
+    app.GO2RTC_CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    app.GO2RTC_CONFIG.write_text("streams:\n  front_door: rtsp://ring-mqtt:8554/abc_live\n")
+    assert client(app).post("/api/cameras/abc/talk").status_code == 409
+
+
+def test_talk_creates_a_go2rtc_ring_stream(app, monkeypatch):
+    app.GO2RTC_CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    app.GO2RTC_CONFIG.write_text("streams:\n  front_door: rtsp://ring-mqtt:8554/abc_live\n")
+    app.RING_MQTT_STATE.parent.mkdir(parents=True, exist_ok=True)
+    app.RING_MQTT_STATE.write_text(json.dumps({"ring_token": "token"}))
+
+    seen = {}
+
+    class FakeResponse:
+        def json(self):
+            return {"talk_front_door": {}}
+
+    class FakeClient:
+        def __init__(self, **kw):
+            pass
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+        def delete(self, url, params=None):
+            seen["delete"] = (url, params)
+            return FakeResponse()
+        def put(self, url, params=None):
+            seen["put"] = (url, params)
+            return FakeResponse()
+        def get(self, url):
+            seen["get"] = url
+            return FakeResponse()
+
+    monkeypatch.setattr(app.httpx, "Client", FakeClient)
+    response = client(app).post("/api/cameras/abc/talk")
+
+    assert response.status_code == 200
+    assert response.json() == {"stream": "talk_front_door"}
+    assert seen["delete"][1]["src"] == "talk_front_door"
+    assert seen["put"][1]["name"] == "talk_front_door"
+    assert "refresh_token=token" in seen["put"][1]["src"]
+
+
 def test_video_proxy_encodes_the_source(app, monkeypatch):
     seen = []
 
@@ -147,6 +196,16 @@ def test_only_clips_can_be_deleted(app, clip):
 def test_a_clip_can_be_deleted(app, clip):
     assert client(app).delete(f"/api/recordings/cam/{clip.name}").status_code == 200
     assert not clip.exists()
+
+
+def test_recordings_can_be_filtered_by_device(app):
+    for device in ("cam1", "cam2"):
+        folder = app.VIDEO_PATH / device
+        folder.mkdir(parents=True)
+        (folder / "20260101_120000_ding.mp4").write_bytes(b"x")
+
+    clips = client(app).get("/api/recordings?device_id=cam1").json()
+    assert [clip["device_id"] for clip in clips] == ["cam1"]
 
 
 def test_the_video_root_itself_is_off_limits(app):
