@@ -198,6 +198,8 @@ class LightManager:
         self._raw: dict[str, dict] = {}
         self._cloud_ips: dict[str, str | None] = {}
         self._locks: dict[str, asyncio.Lock] = {}
+        self._modes: dict[str, str] = {}
+        self._last_status: dict[str, tuple] = {}
 
         self._status = "not_configured"   # not_configured | connecting | ready | error
         self._error = ""
@@ -344,6 +346,9 @@ class LightManager:
                 device_client.on_status_update = self._status_callback(dev_id)
                 self._devices[dev_id] = device_client
                 self._locks[dev_id] = asyncio.Lock()
+                status = device_client.status
+                self._modes[dev_id] = "effect" if getattr(status, "effect", "") else "white"
+                self._last_status[dev_id] = self._status_key(status)
 
             self._status = "ready"
             self._error = ""
@@ -374,6 +379,8 @@ class LightManager:
         self._raw.clear()
         self._cloud_ips.clear()
         self._locks.clear()
+        self._modes.clear()
+        self._last_status.clear()
         client, session = self._client, self._session
         self._client = self._session = None
         if client is not None:
@@ -399,8 +406,40 @@ class LightManager:
 
     # ── change notifications ──────────────────────────────────────────────────
 
+    @staticmethod
+    def _status_key(status: Any) -> tuple:
+        return (
+            bool(getattr(status, "on", False)),
+            tuple(getattr(status, "rgbw", ()) or ()),
+            getattr(status, "cct", None),
+            getattr(status, "effect", "") or "",
+        )
+
+    def _track_mode(self, dev_id: str, status: Any) -> None:
+        """Remember colour/white/effect mode for the 3D preview.
+
+        python-aidot keeps both rgbw and cct on the status object, so a change
+        in one of them tells us which mode the bulb is in.
+        """
+        effect = getattr(status, "effect", "") or ""
+        previous = self._last_status.get(dev_id)
+        current = self._status_key(status)
+        self._last_status[dev_id] = current
+        if effect:
+            self._modes[dev_id] = "effect"
+            return
+        if previous is not None:
+            if current[1] != previous[1]:
+                self._modes[dev_id] = "color"
+            elif current[2] != previous[2]:
+                self._modes[dev_id] = "white"
+            elif previous[3] and not effect and self._modes.get(dev_id) == "effect":
+                self._modes[dev_id] = "white"
+
     def _status_callback(self, dev_id: str):
-        def changed(_status: Any = None) -> None:
+        def changed(status: Any = None) -> None:
+            if status is not None:
+                self._track_mode(dev_id, status)
             self._notify_soon()
         return changed
 
@@ -516,6 +555,7 @@ class LightManager:
             "supports_color": bool(getattr(info, "enable_rgbw", False)),
             "supports_cct": bool(getattr(info, "enable_cct", False)),
             "effect": getattr(status, "effect", "") or "",
+            "mode": "effect" if (getattr(status, "effect", "") or "") else (self._modes.get(dev_id) or "white"),
             "effects": list(getattr(info, "preset_names", []) or []),
             "ip": getattr(device_client, "_ip_address", "") or "",
             "manual_ip": ips.get(dev_id, "") or "",
@@ -608,6 +648,12 @@ class LightManager:
             except Exception as e:
                 raise LightError(f"Light command failed: {e}") from e
 
+        if effect:
+            self._modes[dev_id] = "effect"
+        elif rgbw is not None:
+            self._modes[dev_id] = "color"
+        elif cct is not None:
+            self._modes[dev_id] = "white"
         self._notify_soon()
         return self.get_light(dev_id)
 

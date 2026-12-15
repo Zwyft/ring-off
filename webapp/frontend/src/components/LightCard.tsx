@@ -7,10 +7,17 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Badge } from '@/components/ui/badge'
+import LightPreview3D, { type PreviewMode } from '@/components/LightPreview3D'
 import { api } from '@/lib/api'
 import type { Light, LightAction, LightSchedule, LightsState } from '@/types'
 
 type Tab = 'effects' | 'white' | 'color' | 'auto'
+
+function previewModeFor(light: Light): PreviewMode {
+  if (light.effect) return 'effect'
+  if (light.mode === 'color' || light.mode === 'white') return light.mode
+  return light.supports_cct ? 'white' : 'color'
+}
 
 const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const COLOR_SWATCHES = [
@@ -79,6 +86,7 @@ export default function LightCard({ light: incoming }: { light: Light }) {
   const [error, setError] = useState('')
   const [brightness, setBrightness] = useState(incoming.brightness)
   const [cct, setCct] = useState(incoming.cct)
+  const [previewMode, setPreviewMode] = useState<PreviewMode>(() => previewModeFor(incoming))
   const [effectQuery, setEffectQuery] = useState('')
 
   // Auto tab state
@@ -101,6 +109,11 @@ export default function LightCard({ light: incoming }: { light: Light }) {
     setCct(incoming.cct)
   }, [incoming.id, incoming.brightness, incoming.cct])
   useEffect(() => { setIpValue(incoming.manual_ip) }, [incoming.manual_ip])
+  useEffect(() => {
+    if (incoming.effect) setPreviewMode('effect')
+    else if (incoming.mode === 'color' || incoming.mode === 'white') setPreviewMode(incoming.mode)
+    else if (incoming.mode === 'effect') setPreviewMode('white')
+  }, [incoming.effect, incoming.mode])
 
   const brightnessTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const cctTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -134,6 +147,9 @@ export default function LightCard({ light: incoming }: { light: Light }) {
 
   async function send(payload: Record<string, unknown>, optimistic?: Partial<Light>) {
     if (optimistic) setLight(prev => ({ ...prev, ...optimistic }))
+    if (payload.effect) setPreviewMode('effect')
+    else if (payload.rgbw !== undefined) setPreviewMode('color')
+    else if (payload.cct !== undefined) setPreviewMode('white')
     setBusy(true)
     setError('')
     try {
@@ -248,6 +264,17 @@ export default function LightCard({ light: incoming }: { light: Light }) {
           title={light.online ? 'Power' : 'Light is offline'}
         />
       </div>
+
+      {/* Simulated 3D look of the light, driven by the live state */}
+      <LightPreview3D
+        online={light.online}
+        on={light.on}
+        brightness={brightness}
+        cct={cct}
+        rgbw={light.rgbw}
+        effect={light.effect}
+        mode={previewMode}
+      />
 
       {error && (
         <p className="mx-4 mb-3 text-xs text-destructive bg-destructive/10 rounded-lg px-3 py-2">{error}</p>

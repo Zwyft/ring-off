@@ -93,6 +93,7 @@ export interface Light {
   supports_color: boolean
   supports_cct: boolean
   effect: string
+  mode?: 'effect' | 'white' | 'color'
   effects: string[]
   ip: string
   manual_ip: string

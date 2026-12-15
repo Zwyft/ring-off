@@ -214,6 +214,21 @@ def test_snapshot_merges_state_with_schedules_triggers_and_ip():
     assert light["schedules"][0]["id"] == "s1"
 
 
+def test_snapshot_mode_tracks_effect_colour_and_white():
+    manager, dc, _, _ = make_manager()
+    dc.status.effect = "Firefly"
+    assert manager.snapshot()["lights"][0]["mode"] == "effect"
+    asyncio.run(manager.command("dev1", rgbw=[0, 0, 255, 0]))
+    assert manager.snapshot()["lights"][0]["mode"] == "color"
+    asyncio.run(manager.command("dev1", cct=3500))
+    assert manager.snapshot()["lights"][0]["mode"] == "white"
+    # A status report from the bulb switches the tracked mode too.
+    manager._last_status["dev1"] = manager._status_key(dc.status)
+    dc.status.rgbw = (255, 0, 0, 0)
+    manager._track_mode("dev1", dc.status)
+    assert manager.snapshot()["lights"][0]["mode"] == "color"
+
+
 def test_snapshot_reports_connecting_when_credentials_saved_but_not_loaded():
     manager, _, _, _ = make_manager()
     manager._status = "not_configured"
