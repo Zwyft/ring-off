@@ -13,15 +13,16 @@ def client(app):
 
 
 class FakeResponse:
-    def __init__(self, status_code=200):
+    def __init__(self, status_code=200, text="ok"):
         self.status_code = status_code
-        self.text = "ok"
+        self.text = text
 
 
 class FakeClient:
-    def __init__(self, calls, put_status=200):
+    def __init__(self, calls, put_status=200, put_text="ok"):
         self.calls = calls
         self.put_status = put_status
+        self.put_text = put_text
 
     async def __aenter__(self):
         return self
@@ -35,7 +36,7 @@ class FakeClient:
 
     async def put(self, url, **kwargs):
         self.calls.append(("PUT", url, kwargs))
-        return FakeResponse(self.put_status)
+        return FakeResponse(self.put_status, self.put_text)
 
 
 def test_ntfy_text_notification_sends_click_and_dashboard_action(app, monkeypatch):
@@ -98,10 +99,13 @@ def test_ntfy_encodes_non_ascii_image_headers(app, monkeypatch):
     assert headers["Message"].startswith("=?UTF-8?B?")
 
 
-def test_ntfy_falls_back_to_text_when_the_image_is_rejected(app, monkeypatch):
+def test_ntfy_falls_back_to_text_when_the_image_is_rejected(
+        app, monkeypatch, capsys):
     calls = []
     monkeypatch.setattr(
-        app.httpx, "AsyncClient", lambda *a, **kw: FakeClient(calls, put_status=413))
+        app.httpx, "AsyncClient",
+        lambda *a, **kw: FakeClient(
+            calls, put_status=413, put_text="attachments not allowed"))
 
     ok, _ = asyncio.run(app.post_notification(
         "https://ntfy.sh/topic", "Title", "Body", image_bytes=b"\xff\xd8jpeg"))
@@ -110,6 +114,71 @@ def test_ntfy_falls_back_to_text_when_the_image_is_rejected(app, monkeypatch):
     assert [call[0] for call in calls] == ["PUT", "POST"]
     assert calls[1][2]["headers"]["Title"] == "Title"
     assert calls[1][2]["content"] == b"Body"
+    out = capsys.readouterr().out
+    assert "ntfy image upload failed: HTTP 413 (attachments not allowed)" in out
+    assert "sending text only" in out
+
+
+def test_ntfy_fallback_warning_redacts_the_notification_url(
+        app, monkeypatch, capsys):
+    calls = []
+    url = "https://ntfy.sh/my-secret-topic"
+    monkeypatch.setattr(
+        app.httpx, "AsyncClient",
+        lambda *a, **kw: FakeClient(
+            calls, put_status=413,
+            put_text=f"rejected {url} and ?token=secret-token"))
+
+    ok, _ = asyncio.run(app.post_notification(
+        url, "Title", "Body", image_bytes=b"\xff\xd8jpeg"))
+
+    assert ok
+    out = capsys.readouterr().out
+    assert "my-secret-topic" not in out
+    assert "secret-token" not in out
+    assert "<notification URL>" in out
+    assert "token=<redacted>" in out
+
+
+def test_ntfy_fallback_warning_redacts_a_url_across_the_length_cut(
+        app, monkeypatch, capsys):
+    calls = []
+    url = "https://ntfy.sh/my-secret-topic"
+    monkeypatch.setattr(
+        app.httpx, "AsyncClient",
+        lambda *a, **kw: FakeClient(
+            calls, put_status=413, put_text="x" * 190 + " " + url + "/extra"))
+
+    ok, _ = asyncio.run(app.post_notification(
+        url, "Title", "Body", image_bytes=b"\xff\xd8jpeg"))
+
+    assert ok
+    out = capsys.readouterr().out
+    assert "my-secret-topic" not in out
+    assert "ntfy image upload failed: HTTP 413" in out
+
+
+def test_notification_error_redacts_a_url_across_the_length_cut(
+        app, monkeypatch):
+    class RejectingClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def post(self, url, **kwargs):
+            return FakeResponse(413, "x" * 190 + " " + url + "/extra")
+
+    monkeypatch.setattr(
+        app.httpx, "AsyncClient", lambda *a, **kw: RejectingClient())
+    url = "https://ntfy.sh/my-secret-topic"
+
+    ok, detail = asyncio.run(app.post_notification(url, "Title", "Body"))
+
+    assert not ok
+    assert "my-secret-topic" not in detail
+    assert "HTTP 413" in detail
 
 
 def test_notification_errors_do_not_print_the_url(app, monkeypatch):

@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Snapshot images and tap links in push notifications** — motion and doorbell alerts include the latest camera snapshot when one is available. Tapping opens the snapshot, and ntfy adds an **Open dashboard** button. Set the Dashboard URL in Settings, or use `RING_OFF_PUBLIC_URL` / the HTTPS host.
 
 ### Fixed
+- **ntfy image upload failures were hidden** — when the ntfy server rejected a snapshot, Ring Off silently sent text only. It now logs a warning with the HTTP status and reason before the text fallback.
 - **Two-way talk keeps ring-mqtt's token** — go2rtc may refresh the Ring token in memory, but its copy lacks ring-mqtt's push-notification data. Ring Off never writes that copy back to `ring-state.json`, so ring-mqtt keeps its saved token and push notifications.
 - **Live updates stopped after a restart** — app sessions lived only in memory, so every container restart invalidated open tabs. `/ws/events` then refused the old cookie with 403 and the tab retried forever. Sessions are now stored next to `settings.json` as hashes and restored on start. The dashboard shows *Reconnecting…* with a retry button, and *Session expired* with a sign-in button instead of retrying a refused session.
 

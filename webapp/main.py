@@ -597,8 +597,13 @@ async def post_notification(url: str, title: str, body: str,
                 headers["Content-Type"] = "image/jpeg"
                 resp = await client.put(url, headers=headers, content=image_bytes)
                 if resp.status_code >= 300:
-                    # A server may reject the upload size or type. Send the text
-                    # alert anyway, so the event is not lost.
+                    # A server may reject the upload size or type. Log why, then
+                    # send the text alert anyway, so the event is not lost.
+                    reason = _redact_notification_url(
+                        resp.text.strip().replace("\n", " "), url)[:200]
+                    suffix = f" ({reason})" if reason else ""
+                    print(f"ntfy image upload failed: HTTP {resp.status_code}{suffix}; "
+                          "sending text only")
                     fallback = _ntfy_headers(title, click_url=click_url,
                                              action_url=action_url)
                     resp = await client.post(url, headers=fallback, content=body.encode())
@@ -616,7 +621,7 @@ async def post_notification(url: str, title: str, body: str,
 
     if resp.status_code < 300:
         return True, f"HTTP {resp.status_code}"
-    detail = _redact_notification_url(resp.text[:200], url)
+    detail = _redact_notification_url(resp.text, url)[:200]
     return False, f"HTTP {resp.status_code} — {detail}"
 
 

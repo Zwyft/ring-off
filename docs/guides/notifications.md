@@ -19,6 +19,20 @@ https://ntfy.sh/your-secret-topic
 Anyone who knows a public ntfy topic name can read its messages. Use a random name, or run your own ntfy server.
 :::
 
+### Self-hosted ntfy
+
+A self-hosted ntfy server must allow attachments so snapshots show in the notification. Add these settings to `server.yml` and restart ntfy:
+
+```yaml
+base-url: "https://ntfy.example.com"
+attachment-cache-dir: "/var/cache/ntfy/attachments"
+attachment-file-size-limit: "5M"
+attachment-total-size-limit: "1G"
+attachment-expiry-duration: "12h"
+```
+
+`base-url` must be the address your phone uses to reach ntfy. Make sure the attachment folder is writable by the ntfy user, and keep it on a persistent volume in Docker so images survive container restarts. `attachment-expiry-duration` is capped by `cache-duration`, so a shorter message cache also shortens the attachment lifetime. If an image upload fails, Ring Off logs a warning and sends a text-only alert instead.
+
 ## Gotify
 
 [Gotify](https://gotify.net) is self-hosted. Create an application in Gotify, copy its token and paste the message URL:

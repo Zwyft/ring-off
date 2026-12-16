@@ -19,6 +19,20 @@ https://ntfy.sh/dein-geheimes-topic
 Wer den Namen eines öffentlichen ntfy-Topics kennt, kann dessen Nachrichten mitlesen. Nimm einen zufälligen Namen oder betreibe einen eigenen ntfy-Server.
 :::
 
+### Eigener ntfy-Server
+
+Ein eigener ntfy-Server muss Anhänge erlauben, damit Bilder in der Benachrichtigung erscheinen. Füge diese Einstellungen in `server.yml` ein und starte ntfy neu:
+
+```yaml
+base-url: "https://ntfy.example.com"
+attachment-cache-dir: "/var/cache/ntfy/attachments"
+attachment-file-size-limit: "5M"
+attachment-total-size-limit: "1G"
+attachment-expiry-duration: "12h"
+```
+
+`base-url` muss die Adresse sein, die dein Handy für ntfy nutzt. Der ntfy-Benutzer braucht Schreibrechte für den Anhang-Ordner. Lege den Ordner in Docker auf ein dauerhaftes Volume, damit Bilder einen Neustart des Containers überstehen. `attachment-expiry-duration` wird durch `cache-duration` begrenzt; ein kürzerer Nachrichten-Cache verkürzt also auch die Lebensdauer der Anhänge. Wenn ein Bild-Upload fehlschlägt, schreibt Ring Off eine Warnung ins Protokoll und sendet stattdessen eine Text-Benachrichtigung.
+
 ## Gotify {#gotify}
 
 [Gotify](https://gotify.net) betreibst du selbst. Lege in Gotify eine Application an, kopiere deren Token und füge die Message-URL ein:
