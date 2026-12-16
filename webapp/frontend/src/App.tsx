@@ -1,9 +1,13 @@
-import { useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
 import { api } from '@/lib/api'
 import type { AppStatus, SetupState } from '@/types'
-import AppLogin from '@/components/AppLogin'
-import SetupWizard from '@/components/SetupWizard'
-import Dashboard from '@/components/Dashboard'
+
+// Each screen is a separate chunk, so a phone only downloads the screen it
+// needs. The setup wizard and the dashboard (and its 3D light preview) are not
+// part of the first download.
+const AppLogin = lazy(() => import('@/components/AppLogin'))
+const SetupWizard = lazy(() => import('@/components/SetupWizard'))
+const Dashboard = lazy(() => import('@/components/Dashboard'))
 
 export default function App() {
   const [appStatus, setAppStatus] = useState<AppStatus | null>(null)
@@ -23,29 +27,31 @@ export default function App() {
   // Waiting for initial auth check
   if (!appStatus) return null
 
-  // App password required but not authenticated
+  let view
+
   if (appStatus.auth_required && !appStatus.authenticated) {
-    return (
+    // App password required but not authenticated
+    view = (
       <AppLogin
         onSuccess={() => setAppStatus({ ...appStatus, authenticated: true })}
       />
     )
-  }
-
-  // Waiting for setup status
-  if (!setup) return null
-
-  // First run, or the user asked to run setup again. Installs that were already
-  // working before the wizard existed are adopted on startup, so they land
-  // straight on the dashboard.
-  if (!setup.complete) {
-    return (
+  } else if (!setup) {
+    // Waiting for setup status
+    view = null
+  } else if (!setup.complete) {
+    // First run, or the user asked to run setup again. Installs that were already
+    // working before the wizard existed are adopted on startup, so they land
+    // straight on the dashboard.
+    view = (
       <SetupWizard
         ringAlreadyAuthenticated={setup.ring_authenticated}
         onFinished={() => setSetup({ ...setup, complete: true })}
       />
     )
+  } else {
+    view = <Dashboard />
   }
 
-  return <Dashboard />
+  return <Suspense fallback={null}>{view}</Suspense>
 }

@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
 import { Bell, Mic, Play, Video } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { VideoPlayer } from '@/components/CameraCard'
-import TalkPanel from '@/components/TalkPanel'
+const TalkPanel = lazy(() => import('@/components/TalkPanel'))
 import { useAspect } from '@/lib/aspect'
 import { api } from '@/lib/api'
 import { formatRelativeTime } from '@/lib/utils'
@@ -135,11 +135,13 @@ export default function DoorbellAnswerCard({ camera, latestDing }: Props) {
       )}
 
       {mode === 'talk' && (
-        <TalkPanel
-          deviceId={camera.device_id}
-          cameraName={camera.name}
-          onStop={() => setMode('idle')}
-        />
+        <Suspense fallback={null}>
+          <TalkPanel
+            deviceId={camera.device_id}
+            cameraName={camera.name}
+            onStop={() => setMode('idle')}
+          />
+        </Suspense>
       )}
     </div>
   )

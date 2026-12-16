@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { Settings, RefreshCw, Wifi, WifiOff, Bell, PersonStanding, Video, X, Home, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -9,10 +9,12 @@ import HealthCard from '@/components/HealthCard'
 import { useAspect } from '@/lib/aspect'
 import ChimeCard from '@/components/ChimeCard'
 import LightCard from '@/components/LightCard'
-import EventsFeed from '@/components/EventsFeed'
-import HAPanel from '@/components/HAPanel'
-import RecordingsPanel from '@/components/RecordingsPanel'
-import SettingsSheet from '@/components/SettingsSheet'
+// Sidebar panels and the settings sheet load on demand. A phone does not
+// download them with the camera grid.
+const EventsFeed = lazy(() => import('@/components/EventsFeed'))
+const HAPanel = lazy(() => import('@/components/HAPanel'))
+const RecordingsPanel = lazy(() => import('@/components/RecordingsPanel'))
+const SettingsSheet = lazy(() => import('@/components/SettingsSheet'))
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { useEvents } from '@/hooks/useEvents'
 import { api } from '@/lib/api'
@@ -50,6 +52,17 @@ export default function Dashboard() {
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>('events')
   // Below lg the sidebar has no room; its panels open full-screen instead.
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false)
+  // On phones the desktop sidebar is hidden. Do not mount its panels there,
+  // so the Events panel is not downloaded until the user opens it.
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches)
+
+  useEffect(() => {
+    const query = window.matchMedia('(min-width: 1024px)')
+    const update = () => setIsDesktop(query.matches)
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
 
   const openMobilePanel = (tab: SidebarTab) => {
     setSidebarTab(tab)
@@ -253,7 +266,11 @@ export default function Dashboard() {
 
           <SidebarTabBar tab={sidebarTab} onSelect={setSidebarTab} />
           <div className="flex-1 overflow-y-auto">
-            <SidebarContent tab={sidebarTab} events={events} cameras={cameras} />
+            {isDesktop && (
+              <Suspense fallback={null}>
+                <SidebarContent tab={sidebarTab} events={events} cameras={cameras} />
+              </Suspense>
+            )}
           </div>
 
           {/* Footer */}
@@ -294,7 +311,9 @@ export default function Dashboard() {
           </div>
           <SidebarTabBar tab={sidebarTab} onSelect={setSidebarTab} />
           <div className="flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)]">
-            <SidebarContent tab={sidebarTab} events={events} cameras={cameras} />
+            <Suspense fallback={null}>
+              <SidebarContent tab={sidebarTab} events={events} cameras={cameras} />
+            </Suspense>
           </div>
           <div className="shrink-0 px-4 py-3 border-t border-border text-[10px] text-muted-foreground/50">
             {APP_VERSION} · © {APP_YEAR} {APP_AUTHOR}
@@ -352,11 +371,15 @@ export default function Dashboard() {
         })}
       </div>
 
-      <SettingsSheet
-        open={settingsOpen}
-        onOpenChange={setSettingsOpen}
-        onCamerasChanged={loadCameras}
-      />
+      {settingsOpen && (
+        <Suspense fallback={null}>
+          <SettingsSheet
+            open={settingsOpen}
+            onOpenChange={setSettingsOpen}
+            onCamerasChanged={loadCameras}
+          />
+        </Suspense>
+      )}
     </div>
   )
 }

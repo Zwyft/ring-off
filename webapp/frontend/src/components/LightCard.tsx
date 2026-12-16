@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Clock, Flame, Lightbulb, Loader2, Plus, Trash2, WifiOff,
 } from 'lucide-react'
@@ -7,7 +7,11 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Badge } from '@/components/ui/badge'
-import LightPreview3D, { type PreviewMode } from '@/components/LightPreview3D'
+import type { PreviewMode } from '@/components/LightPreview3D'
+
+// three.js is the largest part of the frontend. Keep it out of the first
+// download and fetch the 3D preview only when its box is close to the screen.
+const LightPreview3D = lazy(() => import('@/components/LightPreview3D'))
 import { api } from '@/lib/api'
 import type { Light, LightAction, LightSchedule, LightsState } from '@/types'
 
@@ -88,6 +92,25 @@ export default function LightCard({ light: incoming }: { light: Light }) {
   const [cct, setCct] = useState(incoming.cct)
   const [previewMode, setPreviewMode] = useState<PreviewMode>(() => previewModeFor(incoming))
   const [effectQuery, setEffectQuery] = useState('')
+  const previewRef = useRef<HTMLDivElement>(null)
+  const [showPreview, setShowPreview] = useState(false)
+
+  useEffect(() => {
+    const host = previewRef.current
+    if (!host) return
+    if (typeof IntersectionObserver === 'undefined') {
+      setShowPreview(true)
+      return
+    }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        setShowPreview(true)
+        observer.disconnect()
+      }
+    }, { rootMargin: '150px' })
+    observer.observe(host)
+    return () => observer.disconnect()
+  }, [])
 
   // Auto tab state
   const [configBusy, setConfigBusy] = useState(false)
@@ -266,15 +289,23 @@ export default function LightCard({ light: incoming }: { light: Light }) {
       </div>
 
       {/* Simulated 3D look of the light, driven by the live state */}
-      <LightPreview3D
-        online={light.online}
-        on={light.on}
-        brightness={brightness}
-        cct={cct}
-        rgbw={light.rgbw}
-        effect={light.effect}
-        mode={previewMode}
-      />
+      <div ref={previewRef}>
+        {showPreview ? (
+          <Suspense fallback={<div className="h-64 w-full border-b border-border bg-[#05080d] sm:h-80" />}>
+            <LightPreview3D
+              online={light.online}
+              on={light.on}
+              brightness={brightness}
+              cct={cct}
+              rgbw={light.rgbw}
+              effect={light.effect}
+              mode={previewMode}
+            />
+          </Suspense>
+        ) : (
+          <div className="h-64 w-full border-b border-border bg-[#05080d] sm:h-80" aria-hidden="true" />
+        )}
+      </div>
 
       {error && (
         <p className="mx-4 mb-3 text-xs text-destructive bg-destructive/10 rounded-lg px-3 py-2">{error}</p>
