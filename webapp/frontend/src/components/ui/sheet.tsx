@@ -37,8 +37,9 @@ const SheetContent = React.forwardRef<
       {...props}
     >
       {children}
-      <DialogPrimitive.Close className="absolute right-[calc(env(safe-area-inset-right)_+_1rem)] top-[calc(env(safe-area-inset-top)_+_1rem)] rounded-sm opacity-70 hover:opacity-100">
+      <DialogPrimitive.Close className="absolute right-[calc(env(safe-area-inset-right)_+_1rem)] top-[calc(env(safe-area-inset-top)_+_1rem)] flex h-8 w-8 items-center justify-center rounded-lg text-foreground/70 transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <X className="h-4 w-4" />
+        <span className="sr-only">Close</span>
       </DialogPrimitive.Close>
     </DialogPrimitive.Content>
   </DialogPrimitive.Portal>

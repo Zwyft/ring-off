@@ -105,6 +105,52 @@ export default function Dashboard() {
 
   useEffect(() => { loadCameras() }, [])
 
+  // A tap on a browser push notification opens /?camera=…&live=1. Open that
+  // camera's live view once cameras load, then clear the query so a reload
+  // does not reopen it.
+  useEffect(() => {
+    if (!cameras.length) return
+    const params = new URLSearchParams(window.location.search)
+    const wanted = params.get('camera')
+    if (!wanted) return
+    params.delete('camera')
+    params.delete('live')
+    const query = params.toString()
+    window.history.replaceState(
+      null, '',
+      `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`,
+    )
+    const match = cameras.find(cam =>
+      cam.stream === wanted || cam.id === wanted || cam.device_id === wanted)
+    if (match) setExpandedCamera(match)
+  }, [cameras])
+
+  // Older mobile browsers cannot navigate a window from the service worker.
+  // It then asks this open dashboard to show the camera without a reload.
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return
+    const onServiceWorkerMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; url?: string } | null
+      if (!data || data.type !== 'ring-off-open-camera' || typeof data.url !== 'string') return
+      let target: URL
+      try {
+        target = new URL(data.url, window.location.origin)
+      } catch {
+        return
+      }
+      if (target.origin !== window.location.origin) return
+      const wanted = new URLSearchParams(target.search).get('camera')
+      if (!wanted) return
+      const match = cameras.find(cam =>
+        cam.stream === wanted || cam.id === wanted || cam.device_id === wanted)
+      if (!match) return
+      setExpandedCamera(match)
+      event.ports[0]?.postMessage('ok')
+    }
+    navigator.serviceWorker.addEventListener('message', onServiceWorkerMessage)
+    return () => navigator.serviceWorker.removeEventListener('message', onServiceWorkerMessage)
+  }, [cameras])
+
   const cameraDeviceState = (camera: Camera) =>
     camera.device_id ? deviceStates[camera.device_id] : undefined
 

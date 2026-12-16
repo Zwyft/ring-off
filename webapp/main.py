@@ -38,6 +38,8 @@ from urllib.parse import quote, unquote, urlsplit
 import baseus_cloud
 import bcrypt
 from cryptography import x509
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 import yaml
 import docker
 import httpx
@@ -47,6 +49,7 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 import paho.mqtt.client as mqtt
+from pywebpush import WebPushException, webpush
 from ring_doorbell import Auth, Requires2FAError
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.gzip import GZipMiddleware
@@ -98,6 +101,10 @@ HTTPS_HEALTH_PORT = int(os.getenv("HTTPS_HEALTH_PORT", "8443"))
 RING_OFF_HTTPS_HOST = os.getenv("RING_OFF_HTTPS_HOST", "").strip()
 RING_OFF_HTTPS_PORT = int(os.getenv("RING_OFF_HTTPS_PORT", "8443"))
 RING_OFF_PUBLIC_URL = os.getenv("RING_OFF_PUBLIC_URL", "").strip().rstrip("/")
+RING_OFF_VAPID_SUBJECT = (os.getenv("VAPID_SUBJECT", "").strip()
+                         or "https://github.com")
+PUSH_MAX_SUBSCRIPTIONS = 30
+PUSH_TTL_SECONDS = 3600
 HTTPS_EXPIRY_WARN_DAYS = 30
 CERTIFICATE_ALERT_INTERVAL = 6 * 60 * 60
 # Keep a camera awake for this many seconds after a motion or doorbell alert,
@@ -186,6 +193,8 @@ SETTINGS_DEFAULTS: dict = {
 _settings_cache: dict | None = None
 _settings_mtime: float | None = None
 _settings_lock = threading.Lock()
+_push_lock = threading.Lock()
+_vapid_lock = threading.Lock()
 
 
 def load_settings() -> dict:
@@ -230,6 +239,18 @@ def _atomic_write(path: Path, text: str) -> None:
 def _sessions_path() -> Path:
     """Session store next to settings.json, or SESSIONS_FILE when set."""
     return Path(os.getenv("SESSIONS_FILE", str(SETTINGS_FILE.parent / "sessions.json")))
+
+
+def _push_subscriptions_path() -> Path:
+    """Browser push subscriptions next to settings.json."""
+    return Path(os.getenv("PUSH_SUBSCRIPTIONS_FILE",
+                         str(SETTINGS_FILE.parent / "push_subscriptions.json")))
+
+
+def _vapid_private_key_path() -> Path:
+    """Server VAPID key next to settings.json; generated on first use."""
+    return Path(os.getenv("VAPID_PRIVATE_KEY_FILE",
+                         str(SETTINGS_FILE.parent / "vapid-private.pem")))
 
 
 def save_settings(data: dict) -> None:
@@ -541,6 +562,202 @@ def _notification_click_url() -> str | None:
     return f"{base}/" if base else None
 
 
+# ── Browser web push (VAPID + service worker) ─────────────────────────────────
+
+def _load_or_create_vapid_private_key():
+    """Return (path, key) for the server's VAPID key; create it on first use."""
+    path = _vapid_private_key_path()
+    with _vapid_lock:
+        try:
+            pem = path.read_bytes()
+        except FileNotFoundError:
+            key = ec.generate_private_key(ec.SECP256R1())
+            pem = key.private_bytes(
+                serialization.Encoding.PEM,
+                serialization.PrivateFormat.PKCS8,
+                serialization.NoEncryption(),
+            )
+            _atomic_write(path, pem.decode())
+            try:
+                os.chmod(path, 0o600)
+            except OSError:
+                pass
+        else:
+            key = serialization.load_pem_private_key(pem, password=None)
+            if (not isinstance(key, ec.EllipticCurvePrivateKey)
+                    or not isinstance(key.curve, ec.SECP256R1)):
+                raise ValueError("VAPID key must be a P-256 private key")
+        return path, key
+
+
+def _vapid_public_key() -> str:
+    """Base64url uncompressed P-256 public key for applicationServerKey."""
+    _, key = _load_or_create_vapid_private_key()
+    raw = key.public_key().public_bytes(
+        serialization.Encoding.X962,
+        serialization.PublicFormat.UncompressedPoint,
+    )
+    return _b64url_encode(raw)
+
+
+_PUSH_KEY_PATTERN = re.compile(r"^[A-Za-z0-9_\-+/]+={0,2}$")
+
+
+def _normalize_push_subscription(value: Any) -> dict | None:
+    if not isinstance(value, dict):
+        return None
+    endpoint = str(value.get("endpoint") or "").strip()
+    keys = value.get("keys")
+    if not endpoint or len(endpoint) > 2048 or not isinstance(keys, dict):
+        return None
+    try:
+        parsed = urlsplit(endpoint)
+        parsed.port
+    except ValueError:
+        return None
+    if (parsed.scheme != "https" or not parsed.hostname
+            or parsed.username or parsed.password):
+        return None
+    p256dh = str(keys.get("p256dh") or "").strip()
+    auth = str(keys.get("auth") or "").strip()
+    if not (40 <= len(p256dh) <= 200 and 8 <= len(auth) <= 100):
+        return None
+    if not (_PUSH_KEY_PATTERN.fullmatch(p256dh) and _PUSH_KEY_PATTERN.fullmatch(auth)):
+        return None
+    expiration = value.get("expirationTime")
+    if not isinstance(expiration, (int, float)) or isinstance(expiration, bool):
+        expiration = None
+    return {
+        "endpoint": endpoint,
+        "expirationTime": expiration,
+        "keys": {"p256dh": p256dh, "auth": auth},
+    }
+
+
+def load_push_subscriptions() -> list[dict]:
+    """Read stored browser push subscriptions; bad entries are ignored."""
+    try:
+        stored = json.loads(_push_subscriptions_path().read_text())
+    except (OSError, ValueError):
+        return []
+    if not isinstance(stored, list):
+        return []
+    cleaned: list[dict] = []
+    seen: set[str] = set()
+    for item in stored:
+        sub = _normalize_push_subscription(item)
+        if sub is not None and sub["endpoint"] not in seen:
+            seen.add(sub["endpoint"])
+            cleaned.append(sub)
+    return cleaned
+
+
+def _write_push_subscriptions(subscriptions: list[dict]) -> None:
+    path = _push_subscriptions_path()
+    _atomic_write(path, json.dumps(subscriptions, indent=2))
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+
+
+def clear_push_subscriptions() -> None:
+    """Remove every subscription, e.g. after the dashboard password changes."""
+    with _push_lock:
+        try:
+            _push_subscriptions_path().unlink()
+        except FileNotFoundError:
+            pass
+        except OSError as err:
+            print(f"Could not clear browser push subscriptions: {err}")
+
+
+def _camera_stream_for_device(device_id: str) -> str | None:
+    for stream, mapped in go2rtc_streams().items():
+        if mapped == device_id:
+            return stream
+    return None
+
+
+def _camera_live_url(camera_ref: str | None) -> str:
+    if not camera_ref:
+        return "/"
+    return f"/?camera={quote(camera_ref, safe='')}&live=1"
+
+
+def _send_one_web_push(subscription: dict, payload: dict,
+                       key_path: Path) -> tuple[bool, int | None]:
+    try:
+        webpush(
+            subscription_info=subscription,
+            data=json.dumps(payload, separators=(",", ":")),
+            vapid_private_key=str(key_path),
+            vapid_claims={"sub": RING_OFF_VAPID_SUBJECT},
+            ttl=PUSH_TTL_SECONDS,
+            timeout=10,
+        )
+        return True, None
+    except WebPushException as err:
+        status = getattr(getattr(err, "response", None), "status_code", None)
+        return False, status if isinstance(status, int) else None
+    except Exception:
+        return False, None
+
+
+async def send_web_push(title: str, body: str, *, url: str = "/",
+                        kind: str = "alert", tag: str | None = None) -> tuple[int, int]:
+    """Send one browser push to every subscribed device.
+
+    Returns (sent, failed). Expired subscriptions (HTTP 404/410) are removed
+    so a phone that uninstalled the app stops receiving attempts. Endpoints are
+    treated as secrets and are never printed.
+    """
+    subscriptions = load_push_subscriptions()
+    if not subscriptions:
+        return 0, 0
+    try:
+        key_path, _ = _load_or_create_vapid_private_key()
+    except Exception as err:
+        print(f"Web push unavailable: {err}")
+        return 0, len(subscriptions)
+    payload = {
+        "title": title,
+        "body": body,
+        "url": url,
+        "kind": kind,
+        "icon": "/icons/icon-192.png",
+        "badge": "/icons/icon-192.png",
+        "timestamp": int(time.time() * 1000),
+    }
+    if tag:
+        payload["tag"] = tag
+    results = await asyncio.gather(*(
+        asyncio.to_thread(_send_one_web_push, sub, payload, key_path)
+        for sub in subscriptions
+    ))
+    sent = sum(1 for ok, _ in results if ok)
+    failed = len(subscriptions) - sent
+    dead = {sub["endpoint"]
+            for sub, (ok, status) in zip(subscriptions, results)
+            if not ok and status in (404, 410)}
+    if dead:
+        try:
+            with _push_lock:
+                current = load_push_subscriptions()
+                remaining = [s for s in current if s["endpoint"] not in dead]
+                if len(remaining) != len(current):
+                    _write_push_subscriptions(remaining)
+        except OSError as err:
+            print(f"Could not remove expired web push subscriptions: {err}")
+    if failed:
+        reasons = ", ".join(dict.fromkeys(
+            "network error" if status is None else f"HTTP {status}"
+            for ok, status in results if not ok
+        ))
+        print(f"Web push failed for {failed} subscription(s): {reasons}")
+    return sent, failed
+
+
 def _is_gotify(url: str) -> bool:
     return "/message" in url
 
@@ -650,10 +867,11 @@ def _event_timestamp(event: dict) -> float:
 
 
 async def send_notification(event: dict) -> None:
-    """Send push notification for motion/ding events via ntfy.sh / Gotify."""
+    """Send push notifications for motion/ding events via ntfy/Gotify and browser push."""
     settings = load_settings()
     notify_url = settings.get("notify_url", "").strip()
-    if not notify_url:
+    has_web_push = bool(load_push_subscriptions())
+    if not notify_url and not has_web_push:
         return
     kind = event.get("kind", "")
     if kind == "motion" and not settings.get("notify_on_motion", True):
@@ -672,48 +890,71 @@ async def send_notification(event: dict) -> None:
         title = "Doorbell"
         body = f"Doorbell rang at {camera_name}"
 
-    # The snapshot usually arrives just before the event. Wait briefly for one
-    # that is new enough, so an old saved image is not sent for a new event.
-    # ntfy gets the bytes directly; Gotify needs the public image URL.
-    event_time = _event_timestamp(event)
-    base_url = _public_base_url()
-    gotify = _is_gotify(notify_url)
+    # Start browser push before waiting for a snapshot: tapping it opens the
+    # camera's live view, and it does not need the snapshot image itself.
+    push_task = None
+    if has_web_push:
+        camera_ref = _camera_stream_for_device(device_id) or device_id
+        push_task = asyncio.create_task(send_web_push(
+            title, body, url=_camera_live_url(camera_ref), kind=kind))
 
-    def fresh_snapshot() -> bool:
-        return (device_id in snapshots
-                and _snapshot_times.get(device_id, 0) >= event_time - SNAPSHOT_FRESH_SECONDS)
+    if notify_url:
+        # The snapshot usually arrives just before the event. Wait briefly for one
+        # that is new enough, so an old saved image is not sent for a new event.
+        # ntfy gets the bytes directly; Gotify needs the public image URL.
+        event_time = _event_timestamp(event)
+        base_url = _public_base_url()
+        gotify = _is_gotify(notify_url)
 
-    if not gotify or base_url:
-        for _ in range(10):
-            if fresh_snapshot():
-                break
-            await asyncio.sleep(0.2)
-    snapshot = snapshots.get(device_id) if fresh_snapshot() else None
-    image_url = (_notification_snapshot_url(device_id, base_url)
-                 if gotify and snapshot else None)
-    click_url = (_notification_snapshot_url(device_id, base_url, SNAPSHOT_CLICK_TTL)
-                 if snapshot and base_url else None)
-    dashboard_url = f"{base_url}/" if base_url else None
-    ok, detail = await post_notification(
-        notify_url, title, body,
-        image_url=image_url,
-        image_bytes=snapshot if not gotify else None,
-        click_url=click_url or dashboard_url,
-        action_url=dashboard_url if click_url else None,
-    )
-    if not ok:
-        print(f"Notification failed: {detail}")
+        def fresh_snapshot() -> bool:
+            return (device_id in snapshots
+                    and _snapshot_times.get(device_id, 0) >= event_time - SNAPSHOT_FRESH_SECONDS)
+
+        if not gotify or base_url:
+            for _ in range(10):
+                if fresh_snapshot():
+                    break
+                await asyncio.sleep(0.2)
+        snapshot = snapshots.get(device_id) if fresh_snapshot() else None
+        image_url = (_notification_snapshot_url(device_id, base_url)
+                     if gotify and snapshot else None)
+        click_url = (_notification_snapshot_url(device_id, base_url, SNAPSHOT_CLICK_TTL)
+                     if snapshot and base_url else None)
+        dashboard_url = f"{base_url}/" if base_url else None
+        ok, detail = await post_notification(
+            notify_url, title, body,
+            image_url=image_url,
+            image_bytes=snapshot if not gotify else None,
+            click_url=click_url or dashboard_url,
+            action_url=dashboard_url if click_url else None,
+        )
+        if not ok:
+            print(f"Notification failed: {detail}")
+
+    if push_task is not None:
+        await push_task
 
 
 async def send_device_alert(title: str, body: str) -> None:
     """Send a push notification for device-health events (low battery, connection lost)."""
-    notify_url = load_settings().get("notify_url", "").strip()
-    if not notify_url:
+    settings = load_settings()
+    notify_url = settings.get("notify_url", "").strip()
+    has_web_push = bool(load_push_subscriptions())
+    if not notify_url and not has_web_push:
         return
-    ok, detail = await post_notification(
-        notify_url, title, body, click_url=_notification_click_url())
-    if not ok:
-        print(f"Device alert failed: {detail}")
+
+    async def send_external() -> None:
+        ok, detail = await post_notification(
+            notify_url, title, body, click_url=_notification_click_url())
+        if not ok:
+            print(f"Device alert failed: {detail}")
+
+    tasks = []
+    if notify_url:
+        tasks.append(send_external())
+    if has_web_push:
+        tasks.append(send_web_push(title, body, url="/", kind="device"))
+    await asyncio.gather(*tasks)
 
 # ── RTSP credentials / URLs ───────────────────────────────────────────────────
 
@@ -1317,6 +1558,21 @@ class LightConfigRequest(BaseModel):
 class TestNotificationRequest(BaseModel):
     notify_url: str = ""
 
+
+class PushSubscriptionKeys(BaseModel):
+    p256dh: str
+    auth: str
+
+
+class PushSubscriptionRequest(BaseModel):
+    endpoint: str
+    expirationTime: float | None = None
+    keys: PushSubscriptionKeys
+
+
+class PushUnsubscribeRequest(BaseModel):
+    endpoint: str
+
 class CameraSelection(BaseModel):
     device_id: str
     name: str = ""
@@ -1491,6 +1747,9 @@ async def set_password(req: SetPasswordRequest):
     # Any other browser holding a session is now stale.
     app_sessions.clear()
     save_sessions()
+    # A phone that lost access must not keep receiving alert content.
+    if req.password or existing:
+        clear_push_subscriptions()
     return {"success": True}
 
 # ── Baseus cameras ─────────────────────────────────────────────────────────────
@@ -1691,7 +1950,8 @@ async def check_certificate_alert() -> None:
     global _certificate_alert_sent_for
     settings = load_settings()
     notify_url = (settings.get("notify_url") or "").strip()
-    if not notify_url:
+    has_web_push = bool(load_push_subscriptions())
+    if not notify_url and not has_web_push:
         return
 
     # Caddy defaults to localhost when RING_OFF_HTTPS_HOST is not set.
@@ -1721,10 +1981,17 @@ async def check_certificate_alert() -> None:
         body = (f"The HTTPS certificate{host} expires on {when} "
                 f"({days} days left). Renew it, then restart Caddy.")
 
-    ok, detail = await post_notification(
-        notify_url, title, body, click_url=_notification_click_url())
-    if not ok:
-        print(f"Certificate alert failed: {detail}")
+    delivered = False
+    if notify_url:
+        ok, detail = await post_notification(
+            notify_url, title, body, click_url=_notification_click_url())
+        if not ok:
+            print(f"Certificate alert failed: {detail}")
+        delivered |= ok
+    if has_web_push:
+        sent, _ = await send_web_push(title, body, url="/", kind="certificate")
+        delivered |= sent > 0
+    if not delivered:
         return
     # Keep the marker in memory too. If the data path is read-only, this stops
     # the same push from being sent again every check until the next restart.
@@ -1934,6 +2201,55 @@ async def setup_discovered():
         "cameras":            cameras,
         "chimes":             chimes,
     }
+
+
+@app.get("/api/push/key")
+async def get_push_key():
+    """VAPID public key and subscription count for the browser push UI."""
+    try:
+        public_key = _vapid_public_key()
+    except Exception as err:
+        print(f"Could not load web push key: {err}")
+        raise HTTPException(500, "Could not load the browser notification key")
+    return {"public_key": public_key, "subscriptions": len(load_push_subscriptions())}
+
+
+@app.post("/api/push/subscribe")
+async def subscribe_push(req: PushSubscriptionRequest):
+    subscription = _normalize_push_subscription(req.model_dump())
+    if subscription is None:
+        raise HTTPException(400, "Invalid push subscription")
+    with _push_lock:
+        current = load_push_subscriptions()
+        updated = [s for s in current if s["endpoint"] != subscription["endpoint"]]
+        if len(updated) >= PUSH_MAX_SUBSCRIPTIONS:
+            raise HTTPException(400, "Too many subscribed devices")
+        updated.append(subscription)
+        _write_push_subscriptions(updated)
+    return {"success": True, "subscriptions": len(updated)}
+
+
+@app.post("/api/push/unsubscribe")
+async def unsubscribe_push(req: PushUnsubscribeRequest):
+    endpoint = req.endpoint.strip()
+    with _push_lock:
+        current = load_push_subscriptions()
+        updated = [s for s in current if s["endpoint"] != endpoint]
+        if len(updated) != len(current):
+            _write_push_subscriptions(updated)
+    return {"success": True, "subscriptions": len(updated)}
+
+
+@app.post("/api/push/test")
+async def test_push_notification():
+    if not load_push_subscriptions():
+        raise HTTPException(400, "Enable browser notifications on a device first")
+    sent, failed = await send_web_push(
+        "Ring Off", "Test notification — alerts are working.",
+        url="/", kind="test", tag="ring-off-test")
+    if sent == 0:
+        raise HTTPException(502, "Could not send the test notification")
+    return {"ok": True, "sent": sent, "failed": failed}
 
 
 @app.post("/api/setup/test-notification")

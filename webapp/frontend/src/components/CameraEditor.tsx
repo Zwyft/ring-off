@@ -54,7 +54,7 @@ export default function CameraEditor({ onSaved, confirmInline = false }: Props) 
 
   if (!rows) {
     return (
-      <div className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
+      <div className="flex items-center justify-center gap-2 py-8 text-sm text-foreground/65">
         <Loader2 className="h-4 w-4 animate-spin" /> Loading cameras…
       </div>
     )
@@ -62,7 +62,7 @@ export default function CameraEditor({ onSaved, confirmInline = false }: Props) 
 
   if (rows.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground text-center py-6">
+      <p className="py-6 text-center text-sm text-foreground/65">
         No cameras found yet. They appear here as ring-mqtt announces them.
       </p>
     )
@@ -76,13 +76,13 @@ export default function CameraEditor({ onSaved, confirmInline = false }: Props) 
         const on = cam.enabled !== false
         return (
           <div key={cam.device_id}
-            className={`flex items-center gap-3 rounded-lg border border-border p-3 transition-opacity ${on ? '' : 'opacity-50'}`}>
-            <div className="h-12 w-20 shrink-0 overflow-hidden rounded bg-black/40 flex items-center justify-center">
+            className={`flex items-center gap-3 rounded-xl border border-border/90 bg-background/45 p-3 transition-opacity ${on ? '' : 'opacity-50'}`}>
+            <div className="flex h-12 w-20 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border/70 bg-black/40">
               {cam.has_snapshot ? (
                 <img src={`/api/snapshot/${cam.device_id}`} alt=""
                   className="h-full w-full object-cover" />
               ) : (
-                <Video className="h-4 w-4 text-muted-foreground" />
+                <Video className="h-4 w-4 text-foreground/50" />
               )}
             </div>
             <div className="flex-1 min-w-0 space-y-1">
@@ -91,22 +91,37 @@ export default function CameraEditor({ onSaved, confirmInline = false }: Props) 
                 disabled={!on}
                 onChange={e => update(cam.device_id, { name: e.target.value })}
                 placeholder="Front door"
-                className="h-8"
+                aria-label={`Name for ${cam.device_id}`}
+                className="h-9 rounded-lg border-border bg-background/60 shadow-none"
               />
-              <p className="text-[10px] text-muted-foreground truncate">
+              <p className="truncate text-xs text-foreground/65">
                 {cam.device_id}
                 {cam.battery_level != null && ` · ${cam.battery_level}% battery`}
               </p>
             </div>
-            <Switch checked={on} onCheckedChange={v => update(cam.device_id, { enabled: v })} />
+            <Switch
+              aria-label={`Show ${cam.name || cam.device_id} on the dashboard`}
+              checked={on}
+              onCheckedChange={v => update(cam.device_id, { enabled: v })}
+            />
           </div>
         )
       })}
 
-      {error && <p className="text-sm text-destructive bg-destructive/10 rounded-md px-3 py-2">{error}</p>}
+      {error && (
+        <p role="alert" className="rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          {error}
+        </p>
+      )}
 
-      <Button onClick={save} disabled={saving} className="w-full"
-        variant={confirmInline ? 'outline' : 'default'}>
+      <Button
+        onClick={save}
+        disabled={saving}
+        className={confirmInline
+          ? 'h-9 w-full border-border bg-background/40 hover:bg-accent/60 hover:text-foreground'
+          : 'h-9 w-full'}
+        variant={confirmInline ? 'outline' : 'default'}
+      >
         {saving && <Loader2 className="h-4 w-4 animate-spin" />}
         {saved && <CheckCircle2 className="h-4 w-4 text-emerald-400" />}
         {saved ? 'Saved!' : `Save ${enabledCount} camera${enabledCount !== 1 ? 's' : ''}`}
