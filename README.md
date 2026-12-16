@@ -29,7 +29,7 @@ Other Ring cameras that work with [ring-mqtt](https://github.com/tsightler/ring-
 - **Motion & ding recording** — clips saved locally on every event, configurable per type and duration
 - **Recordings browser** — browse, play, and delete clips from the sidebar (bottom bar on phones)
 - **Clip retention policy** — auto-delete recordings older than a configurable number of days
-- **Push notifications** — ntfy.sh and Gotify support; per-event-type toggles for motion, ding, low battery, and connection lost
+- **Push notifications** — ntfy.sh, Gotify and browser notifications on each phone or computer; per-event-type toggles for motion, ding, low battery, and connection lost
 - **Auto-discovery** — new cameras found in MQTT are automatically added to go2rtc (no manual config)
 - **Password protection** — optional app-level login screen with bcrypt-hashed password
 - **Real-time event feed** — motion and doorbell events pushed instantly via WebSocket
@@ -83,7 +83,8 @@ Other Ring cameras that work with [ring-mqtt](https://github.com/tsightler/ring-
 Persistent data
   data/                 gitignored
   ├── ring-mqtt/        config.json (RTSP credentials), ring-state.json (Ring token)
-  ├── webapp/           settings.json, events.json, snapshots/
+  ├── webapp/           settings.json, events.json, snapshots/,
+  │                     vapid-private.pem, push_subscriptions.json
   ├── videos/           recorded MP4 clips (or a NAS, see NAS Recording)
   └── mosquitto/        broker persistence
   config/go2rtc.yaml    camera streams, maintained by the webapp (gitignored)
@@ -311,6 +312,9 @@ These are worth knowing if you deviate from the default compose setup:
 | `STREAM_WAKE_TIMEOUT` | `60` | Seconds to wait for a camera to start streaming — for the live view, the MJPEG fallback and recordings. Battery doorbells can need over 20 s |
 | `EVENTS_FILE` | alongside settings | Persisted event feed |
 | `SNAPSHOT_DIR` | alongside settings | Persisted camera thumbnails |
+| `VAPID_SUBJECT` | `https://github.com` | Contact URL or `mailto:` address included in browser push messages |
+| `VAPID_PRIVATE_KEY_FILE` | alongside settings (`data/webapp/vapid-private.pem` on the host) | Server key for browser notifications; created automatically on first use |
+| `PUSH_SUBSCRIPTIONS_FILE` | alongside settings (`data/webapp/push_subscriptions.json` on the host) | Browser push subscriptions for each subscribed device |
 
 ### Settings (web UI → Settings gear)
 
@@ -321,6 +325,7 @@ These are worth knowing if you deviate from the default compose setup:
 | Clip duration | 60 s | How long each clip is (10–300 s) |
 | Clip retention | 30 days | Auto-delete recordings older than N days (0 = keep forever) |
 | Notification URL | — | ntfy.sh topic URL or Gotify `/message?token=TOKEN` URL |
+| Browser notifications | Off per device | Enable direct browser alerts on each phone or computer in **Push notifications** |
 | Dashboard URL | — | Public address for snapshot images and dashboard buttons in push notifications |
 | Notify on motion | ✅ | Send push notification on motion events |
 | Notify on ding | ✅ | Send push notification when doorbell rings |
@@ -338,7 +343,11 @@ Settings are stored in `data/webapp/settings.json` and take effect immediately �
 
 ### Push Notifications
 
-Paste a notification endpoint URL into Settings to receive alerts:
+Ring Off can send alerts through **ntfy.sh or Gotify** and through **browser notifications**. You can use either channel alone, or both together. If you set a Notification URL and enable browser notifications, each event alert goes to both channels. The **Notify on motion**, **Notify on doorbell**, **Notify on low battery**, and **Notify on connection lost** toggles apply to both channels.
+
+#### ntfy.sh and Gotify
+
+Paste a notification endpoint URL into Settings:
 
 ```
 # ntfy.sh (free, no account needed for public topics)
@@ -350,7 +359,51 @@ https://gotify.yourhost.com/message?token=YOUR_APP_TOKEN
 
 Motion and doorbell alerts include the latest snapshot when one is available. Tap to view the snapshot, and use the ntfy **Open dashboard** button to open Ring Off. Set **Dashboard URL** in Settings if your phone uses a different address. ntfy receives the image directly; Gotify loads it from this URL. Enable **Download attachments** in the ntfy app to show the snapshot inside the notification.
 
-Ring Off also sends one alert through this URL when the HTTPS certificate has 30 days or fewer left. It sends one alert for each certificate expiry.
+#### Browser notifications
+
+Browser notifications send alerts directly from Ring Off to each subscribed browser. You need HTTPS, and each phone or computer you want to alert must be enabled separately.
+
+To enable browser notifications on a device:
+
+1. Open Ring Off over HTTPS in a supported browser on that device.
+2. Open **Settings → Push notifications**.
+3. Find **Browser notifications** and click or tap **Enable browser notifications**.
+4. Choose **Allow** when the browser asks for permission. The badge changes to **On**.
+5. Click or tap **Send test notification**. Every subscribed device receives the test browser alert.
+6. Tap a motion or doorbell alert to open that camera's live view.
+
+Repeat these steps on every phone and computer you want to use. Each device has its own subscription. To stop alerts on one device, open this section on that device and click or tap **Turn off on this device**. Other devices stay on.
+
+The browser test checks browser notifications only. To test ntfy or Gotify, use the setup wizard's test button in the **Alerts** step.
+
+If the badge says **Blocked**, allow notifications for Ring Off in the browser's site settings or your phone's notification settings, then click or tap **Try again**. If the badge says **Not supported**, open Ring Off over HTTPS in a current browser.
+
+On Android and computers, no install is needed in Chrome, Edge or Firefox. Some desktop browsers may ask you to install Ring Off or add it to the Dock first; if so, do that and open Ring Off from there.
+
+**iPhone and iPad**
+
+Safari on iPhone and iPad only allows browser notifications for apps added to the Home Screen. Use iOS or iPadOS 16.4 or later.
+
+1. Open Ring Off in Safari at its HTTPS address.
+2. Tap **Share → Add to Home Screen → Add**.
+3. Open Ring Off from the new Home Screen icon, not from a Safari tab.
+4. Open **Settings → Push notifications**.
+5. If **Browser notifications** shows **Home Screen only**, you are still in a Safari tab. Close it and open the Home Screen app again.
+6. Tap **Enable browser notifications**, then **Allow**.
+7. Tap **Send test notification** to check.
+
+#### Where the browser notification files are stored
+
+The webapp stores both files next to `settings.json` in `data/webapp/` on the host. In the `webapp` container, this folder is `/app/data/`. The files survive container rebuilds and updates.
+
+| File | Purpose |
+|---|---|
+| `data/webapp/vapid-private.pem` | VAPID private key. Ring Off creates it automatically the first time browser notifications are used. It signs every browser push message. Keep it private. If you delete it, Ring Off creates a new key and each device must enable browser notifications again. |
+| `data/webapp/push_subscriptions.json` | One entry for each subscribed browser, up to 30. It holds device push endpoints and keys, so keep it private. Ring Off removes dead subscriptions when the push service reports them gone. Setting, changing or removing the dashboard password clears all subscriptions; enable browser notifications again on each device. |
+
+To store these files in another place, set `VAPID_PRIVATE_KEY_FILE` and `PUSH_SUBSCRIPTIONS_FILE`. Set `VAPID_SUBJECT` to your contact URL or `mailto:` address if your push service needs one.
+
+Ring Off also sends one alert through every enabled channel when the HTTPS certificate has 30 days or fewer left. It sends one alert for each certificate expiry.
 
 ### Service ports
 
@@ -690,9 +743,10 @@ docker compose restart mosquitto
    docker exec ring-webapp python -c "import httpx; print(httpx.post('https://ntfy.sh/your-topic', content=b'test').status_code)"
    ```
    A `200` response means the server can reach ntfy.sh. The setup wizard's **Alerts** step also has a *Send a test notification* button that reports the exact HTTP status (**Settings → Run setup again**).
-2. **Check the webapp logs** for any HTTP errors when events fire:
+2. **Check browser notifications on the device** — open Settings → Push notifications → Browser notifications on the device that did not get the alert. The badge must say **On**. If it says **Blocked**, allow notifications for Ring Off in the browser or phone settings, then click or tap **Try again**. On iPhone and iPad, open Ring Off from the Home Screen icon. If you set, changed or removed the dashboard password, enable browser notifications on each device again.
+3. **Check the webapp logs** for any HTTP errors when events fire:
    ```bash
-   docker compose logs webapp | grep -i "notif\|error"
+   docker compose logs webapp | grep -i "notif\|web push\|error"
    ```
 
 ---
