@@ -20,6 +20,8 @@ Das Dashboard zeigt eine Karte **System health** mit zwei Prüfungen:
 
 Läuft der HTTPS-Dienst nicht, zeigt die Karte **Off**. Wenn du einen anderen HTTPS-Proxy nutzt, binde das Zertifikat in die Webapp ein und setze `HTTPS_CERT_FILE` – siehe [Umgebungsvariablen](/de/configuration/environment#https-service).
 
+Ring Off sendet außerdem eine Push-Benachrichtigung über deine vorhandene Benachrichtigungs-URL, wenn das Zertifikat 30 Tage oder weniger gültig ist. Pro Ablaufdatum wird nur eine Nachricht gesendet, auch nach einem Neustart nicht erneut. Setze die URL unter **Settings → Push Notifications**.
+
 ## HTTPS-Dienst starten {#start-the-https-service}
 
 Der optionale Dienst `caddy` ergänzt HTTPS auf Port **8443**. Dein bestehender HTTP-Port 8080 funktioniert weiter. Starte den Dienst mit dem Profil `https`:

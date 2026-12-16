@@ -1,6 +1,7 @@
 """Dashboard health endpoint: HTTPS certificate expiry and Ring sign-in."""
 
 import asyncio
+import json
 import ssl
 from datetime import datetime, timezone
 
@@ -173,6 +174,176 @@ def test_tls_handshake_failure_is_not_reported_as_off(app, monkeypatch):
     https = client(app).get("/api/health").json()["https"]
     assert https["status"] == "error"
     assert https["error"] == "Could not check the HTTPS certificate."
+
+
+def enable_notifications(app, url="https://ntfy.sh/topic"):
+    app.save_settings({**app.SETTINGS_DEFAULTS, "notify_url": url})
+
+
+def certificate_status(status="expiring", expires_at="2026-12-28T13:08:48Z", days_left=12):
+    return {"status": status, "expires_at": expires_at,
+            "days_left": days_left, "error": None}
+
+
+def test_certificate_alert_uses_the_saved_notification_url_once(app, monkeypatch):
+    enable_notifications(app)
+    monkeypatch.setattr(app, "RING_OFF_HTTPS_HOST", "door.example.com")
+    monkeypatch.setattr(app, "_https_health", lambda host: certificate_status())
+    sent = []
+
+    async def fake(url, title, body):
+        sent.append((url, title, body))
+        return True, "HTTP 200"
+
+    monkeypatch.setattr(app, "post_notification", fake)
+    asyncio.run(app.check_certificate_alert())
+    asyncio.run(app.check_certificate_alert())
+
+    assert len(sent) == 1
+    url, title, body = sent[0]
+    assert url == "https://ntfy.sh/topic"
+    assert title == "HTTPS certificate expires soon"
+    assert "door.example.com" in body
+    assert "28 Dec 2026" in body
+    assert "12 days left" in body
+    assert json.loads(app.CERTIFICATE_ALERT_FILE.read_text())["expires_at"] == "2026-12-28T13:08:48Z"
+
+
+def test_certificate_alert_uses_localhost_when_no_host_is_set(app, monkeypatch):
+    enable_notifications(app)
+    seen = {}
+
+    def fake_health(host):
+        seen["host"] = host
+        return certificate_status()
+
+    async def fake_notification(*args):
+        return True, "HTTP 200"
+
+    monkeypatch.setattr(app, "_https_health", fake_health)
+    monkeypatch.setattr(app, "post_notification", fake_notification)
+    asyncio.run(app.check_certificate_alert())
+
+    assert seen["host"] == "localhost"
+
+
+def test_certificate_alert_ignores_a_null_notification_url(app, monkeypatch):
+    app.SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    app.SETTINGS_FILE.write_text(json.dumps({"notify_url": None}))
+    app._settings_cache = None
+    app._settings_mtime = None
+    monkeypatch.setattr(app, "_https_health", lambda host: certificate_status())
+    sent = []
+
+    async def fake(*args):
+        sent.append(args)
+        return True, "HTTP 200"
+
+    monkeypatch.setattr(app, "post_notification", fake)
+    asyncio.run(app.check_certificate_alert())
+    assert sent == []
+
+
+def test_certificate_alert_skips_without_a_notification_url(app, monkeypatch):
+    monkeypatch.setattr(app, "_https_health", lambda host: certificate_status())
+    sent = []
+
+    async def fake(*args):
+        sent.append(args)
+        return True, "HTTP 200"
+
+    monkeypatch.setattr(app, "post_notification", fake)
+    asyncio.run(app.check_certificate_alert())
+    assert sent == []
+
+
+def test_certificate_alert_skips_a_certificate_with_more_than_30_days(app, monkeypatch):
+    enable_notifications(app)
+    monkeypatch.setattr(app, "_https_health",
+                        lambda host: certificate_status("ok", days_left=31))
+    sent = []
+
+    async def fake(*args):
+        sent.append(args)
+        return True, "HTTP 200"
+
+    monkeypatch.setattr(app, "post_notification", fake)
+    asyncio.run(app.check_certificate_alert())
+    assert sent == []
+
+
+def test_certificate_alert_retries_after_a_failed_send(app, monkeypatch):
+    enable_notifications(app)
+    monkeypatch.setattr(app, "_https_health", lambda host: certificate_status())
+    results = iter([(False, "HTTP 500"), (True, "HTTP 200")])
+    sent = []
+
+    async def fake(*args):
+        sent.append(args)
+        return next(results)
+
+    monkeypatch.setattr(app, "post_notification", fake)
+    asyncio.run(app.check_certificate_alert())
+    assert not app.CERTIFICATE_ALERT_FILE.exists()
+    asyncio.run(app.check_certificate_alert())
+
+    assert len(sent) == 2
+    assert app.CERTIFICATE_ALERT_FILE.exists()
+
+
+def test_expired_certificate_alert_has_its_own_message(app, monkeypatch):
+    enable_notifications(app)
+    monkeypatch.setattr(app, "_https_health", lambda host: certificate_status(
+        "expired", expires_at="2026-12-01T13:08:48Z", days_left=-15))
+    sent = []
+
+    async def fake(url, title, body):
+        sent.append((title, body))
+        return True, "HTTP 200"
+
+    monkeypatch.setattr(app, "post_notification", fake)
+    asyncio.run(app.check_certificate_alert())
+
+    assert sent[0][0] == "HTTPS certificate expired"
+    assert "expired on 01 Dec 2026" in sent[0][1]
+
+
+def test_a_new_certificate_expiry_sends_a_new_alert(app, monkeypatch):
+    enable_notifications(app)
+    statuses = iter([certificate_status(), certificate_status(
+        expires_at="2027-01-05T13:08:48Z", days_left=20)])
+    monkeypatch.setattr(app, "_https_health", lambda host: next(statuses))
+    sent = []
+
+    async def fake(*args):
+        sent.append(args)
+        return True, "HTTP 200"
+
+    monkeypatch.setattr(app, "post_notification", fake)
+    asyncio.run(app.check_certificate_alert())
+    asyncio.run(app.check_certificate_alert())
+
+    assert len(sent) == 2
+
+
+def test_certificate_alert_does_not_repeat_when_state_cannot_be_saved(app, monkeypatch):
+    enable_notifications(app)
+    monkeypatch.setattr(app, "_https_health", lambda host: certificate_status())
+    sent = []
+
+    async def fake(*args):
+        sent.append(args)
+        return True, "HTTP 200"
+
+    def fail_write(*args, **kwargs):
+        raise OSError("read-only data path")
+
+    monkeypatch.setattr(app, "post_notification", fake)
+    monkeypatch.setattr(app, "_atomic_write", fail_write)
+    asyncio.run(app.check_certificate_alert())
+    asyncio.run(app.check_certificate_alert())
+
+    assert len(sent) == 1
 
 
 def test_probe_failure_and_unexpected_error_are_reported_differently(app, monkeypatch):

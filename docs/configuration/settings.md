@@ -32,6 +32,8 @@ See [Recording & NAS](/guides/recording).
 | Low Battery Threshold (%) | 20 | Battery level that triggers the alert |
 | Notify on Connection Lost | on | Alert when a device goes offline |
 
+Ring Off also sends one alert through the Notification URL when the HTTPS certificate has 30 days or fewer left. There is no separate switch.
+
 See [Push notifications](/guides/notifications).
 
 ## Home Assistant

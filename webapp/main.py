@@ -95,6 +95,7 @@ HTTPS_HEALTH_HOST = os.getenv("HTTPS_HEALTH_HOST", "").strip()
 HTTPS_HEALTH_PORT = int(os.getenv("HTTPS_HEALTH_PORT", "8443"))
 RING_OFF_HTTPS_HOST = os.getenv("RING_OFF_HTTPS_HOST", "").strip()
 HTTPS_EXPIRY_WARN_DAYS = 30
+CERTIFICATE_ALERT_INTERVAL = 6 * 60 * 60
 
 def _app_version() -> str:
     """One version for the UI, the image and the Ring User-Agent.
@@ -233,6 +234,9 @@ def save_settings(data: dict) -> None:
 
 EVENTS_FILE    = Path(os.getenv("EVENTS_FILE", str(SETTINGS_FILE.parent / "events.json")))
 SNAPSHOT_DIR   = Path(os.getenv("SNAPSHOT_DIR", str(SETTINGS_FILE.parent / "snapshots")))
+CERTIFICATE_ALERT_FILE = Path(os.getenv(
+    "CERTIFICATE_ALERT_FILE", str(SETTINGS_FILE.parent / "certificate-alert.json")))
+_certificate_alert_sent_for: str | None = None
 MAX_EVENTS     = 200
 _snapshot_lock = threading.Lock()
 
@@ -957,7 +961,10 @@ async def lifespan(app: FastAPI):
     load_sessions()
     app.state.mqtt = setup_mqtt()
     await lights.start()
+    certificate_task = asyncio.create_task(certificate_alert_loop())
     yield
+    certificate_task.cancel()
+    await asyncio.gather(certificate_task, return_exceptions=True)
     await lights.stop()
     app.state.mqtt.loop_stop()
 
@@ -1383,6 +1390,70 @@ def _https_health(server_name: str) -> dict:
     return {"status": status,
             "expires_at": expires.isoformat().replace("+00:00", "Z"),
             "days_left": days_left, "error": None}
+
+
+def _format_certificate_date(value: str) -> str:
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00")).strftime("%d %b %Y")
+    except ValueError:
+        return value
+
+
+async def check_certificate_alert() -> None:
+    """Send one push alert when the HTTPS certificate is close to expiry."""
+    global _certificate_alert_sent_for
+    settings = load_settings()
+    notify_url = (settings.get("notify_url") or "").strip()
+    if not notify_url:
+        return
+
+    # Caddy defaults to localhost when RING_OFF_HTTPS_HOST is not set.
+    server_name = RING_OFF_HTTPS_HOST or "localhost"
+    https = await asyncio.to_thread(_https_health, server_name)
+    if https["status"] not in ("expiring", "expired"):
+        return
+    expires_at = https.get("expires_at")
+    if not expires_at:
+        return
+
+    try:
+        sent_for = json.loads(CERTIFICATE_ALERT_FILE.read_text()).get("expires_at")
+    except Exception:
+        sent_for = None
+    if sent_for == expires_at or _certificate_alert_sent_for == expires_at:
+        return
+
+    when = _format_certificate_date(expires_at)
+    host = f" for {server_name}" if server_name != "localhost" else ""
+    if https["status"] == "expired":
+        title = "HTTPS certificate expired"
+        body = f"The HTTPS certificate{host} expired on {when}. Renew it, then restart Caddy."
+    else:
+        days = https.get("days_left") or 0
+        title = "HTTPS certificate expires soon"
+        body = (f"The HTTPS certificate{host} expires on {when} "
+                f"({days} days left). Renew it, then restart Caddy.")
+
+    ok, detail = await post_notification(notify_url, title, body)
+    if not ok:
+        print(f"Certificate alert failed: {detail}")
+        return
+    # Keep the marker in memory too. If the data path is read-only, this stops
+    # the same push from being sent again every check until the next restart.
+    _certificate_alert_sent_for = expires_at
+    try:
+        _atomic_write(CERTIFICATE_ALERT_FILE, json.dumps({"expires_at": expires_at}))
+    except OSError as err:
+        print(f"Certificate alert sent, but its state could not be saved: {err}")
+
+
+async def certificate_alert_loop() -> None:
+    while True:
+        try:
+            await check_certificate_alert()
+        except Exception as err:
+            print(f"Certificate alert check failed: {err}")
+        await asyncio.sleep(CERTIFICATE_ALERT_INTERVAL)
 
 
 def _request_server_name(request: Request) -> str:

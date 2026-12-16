@@ -34,6 +34,8 @@ https://gotify.deinhost.de/message?token=DEIN_APP_TOKEN
 | Notify on Low Battery | an | ein Akku fällt unter **Low Battery Threshold** (standardmäßig 20 %) |
 | Notify on Connection Lost | an | ein Gerät geht offline |
 
+Ring Off sendet außerdem einen Hinweis über dieselbe URL, wenn das HTTPS-Zertifikat 30 Tage oder weniger gültig ist. Pro Ablaufdatum wird nur eine Nachricht gesendet, auch nach einem Neustart nicht erneut.
+
 ## Testen {#test-it}
 
 Im Schritt **Alerts** des Einrichtungsassistenten gibt es den Knopf **Send a test notification**, der den genauen HTTP-Status meldet. Du erreichst ihn über **Settings → Run setup again**.

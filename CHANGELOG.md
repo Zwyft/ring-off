@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Doorbell answer card** — the dashboard now shows the Front Door snapshot, a live view button, two-way talk, and a link to the latest doorbell recording. Two-way talk uses go2rtc's Ring source with a return-audio channel. Browsers only allow microphone access over HTTPS or localhost, so the card says so when the page is opened over plain HTTP.
 - **Optional HTTPS front end** — an optional Caddy service (`docker compose --profile https up -d`) adds HTTPS on port 8443. It uses a local certificate authority by default, or a certificate you mount (for example from Tailscale). This gives browsers a secure page for two-way talk without replacing the HTTP port.
 - **Dashboard health card** — shows the HTTPS certificate expiry date and days left, with warnings at 30 days or fewer and after expiry, and shows whether a Ring sign-in token is stored. The webapp reads the certificate from Caddy (`caddy:8443`) or an optional `HTTPS_CERT_FILE`; `/api/health` returns both checks.
+- **Certificate expiry push alert** — when the HTTPS certificate has 30 days or fewer left, Ring Off sends one push notification through the existing notification URL. The alert is stored, so a restart does not send it again.
 
 ### Fixed
 - **Two-way talk keeps ring-mqtt's token** — go2rtc may refresh the Ring token in memory, but its copy lacks ring-mqtt's push-notification data. Ring Off never writes that copy back to `ring-state.json`, so ring-mqtt keeps its saved token and push notifications.

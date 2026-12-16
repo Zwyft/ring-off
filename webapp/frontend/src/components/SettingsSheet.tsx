@@ -347,6 +347,7 @@ export default function SettingsSheet({ open, onOpenChange, onCamerasChanged }: 
               Send a push notification on events. Compatible with{' '}
               <span className="font-medium text-foreground">ntfy.sh</span> and{' '}
               <span className="font-medium text-foreground">Gotify</span>.
+              Ring Off also uses this URL to warn when the HTTPS certificate has 30 days or fewer left.
             </p>
 
             <div className="space-y-2">

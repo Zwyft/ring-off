@@ -27,6 +27,8 @@ def app(tmp_path, monkeypatch):
     monkeypatch.setattr(main, "VIDEO_PATH", tmp_path / "videos")
     monkeypatch.setattr(main, "EVENTS_FILE", tmp_path / "webapp" / "events.json")
     monkeypatch.setattr(main, "SNAPSHOT_DIR", tmp_path / "webapp" / "snapshots")
+    monkeypatch.setattr(main, "CERTIFICATE_ALERT_FILE",
+                        tmp_path / "webapp" / "certificate-alert.json")
     monkeypatch.setattr(main, "RTSP_USER", "")
     monkeypatch.setattr(main, "RTSP_PASS", "")
     monkeypatch.setattr(main, "HTTPS_CERT_FILE", "")
@@ -51,6 +53,7 @@ def app(tmp_path, monkeypatch):
     main._discovered_devices.clear()
     main._low_battery_notified.clear()
     main._device_availability.clear()
+    main._certificate_alert_sent_for = None
     main._loop = None
 
     return main

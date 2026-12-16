@@ -347,6 +347,8 @@ https://ntfy.sh/your-secret-topic
 https://gotify.yourhost.com/message?token=YOUR_APP_TOKEN
 ```
 
+Ring Off also sends one alert through this URL when the HTTPS certificate has 30 days or fewer left. It sends one alert for each certificate expiry.
+
 ### Service ports
 
 Only two ports are published. Everything else talks over the Docker network.

@@ -36,6 +36,8 @@ Siehe [Aufnahmen & NAS](/de/guides/recording).
 | Low Battery Threshold (%) | 20 | Akkustand, ab dem der Hinweis kommt |
 | Notify on Connection Lost | an | Hinweis, wenn ein Gerät offline geht |
 
+Ring Off sendet außerdem einen Hinweis über die Notification URL, wenn das HTTPS-Zertifikat 30 Tage oder weniger gültig ist. Einen eigenen Schalter dafür gibt es nicht.
+
 Siehe [Push-Benachrichtigungen](/de/guides/notifications).
 
 ## Home Assistant {#home-assistant}
