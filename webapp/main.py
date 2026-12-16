@@ -2929,6 +2929,8 @@ class FrontendFiles(StaticFiles):
 
     async def get_response(self, path: str, scope):
         response = await super().get_response(path, scope)
+        if path == "manifest.webmanifest":
+            response.headers["Content-Type"] = "application/manifest+json"
         if path.startswith("assets/"):
             response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         else:

@@ -48,7 +48,7 @@ export default function SetupWizard({ onFinished, ringAlreadyAuthenticated }: Pr
   const stepIndex = STEPS.findIndex(s => s.key === step)
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-6 bg-[radial-gradient(ellipse_at_50%_-20%,rgba(99,102,241,0.15),transparent_60%)]">
+    <div className="app-min-h-dvh flex items-center justify-center p-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] pl-[max(1.5rem,env(safe-area-inset-left))] pr-[max(1.5rem,env(safe-area-inset-right))] bg-[radial-gradient(ellipse_at_50%_-20%,rgba(99,102,241,0.15),transparent_60%)]">
       <div className="w-full max-w-lg space-y-6">
 
         <div className="flex flex-col items-center gap-3">

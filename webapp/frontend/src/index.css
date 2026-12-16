@@ -42,3 +42,14 @@ video-rtc {
   width: 100%;
   height: 100%;
 }
+
+/* Dynamic viewport height with a fallback for older mobile browsers. */
+.app-h-dvh {
+  height: 100vh;
+  height: 100dvh;
+}
+
+.app-min-h-dvh {
+  min-height: 100vh;
+  min-height: 100dvh;
+}

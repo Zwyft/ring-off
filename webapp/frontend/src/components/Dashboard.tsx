@@ -122,7 +122,7 @@ export default function Dashboard() {
     : undefined
 
   return (
-    <div className="flex h-screen h-[100dvh] flex-col">
+    <div className="app-h-dvh flex flex-col pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
 
       {/* Header */}
       <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-card/80 backdrop-blur px-4 lg:px-6">
@@ -303,7 +303,7 @@ export default function Dashboard() {
 
       {/* Mobile: bottom navigation. Without it, phones had no way to reach
           events or recordings — the sidebar is hidden below lg. */}
-      <nav className="lg:hidden fixed inset-x-0 bottom-0 z-30 flex border-t border-border bg-card/95 backdrop-blur pb-[env(safe-area-inset-bottom)]">
+      <nav className="lg:hidden fixed inset-x-0 bottom-0 z-30 flex border-t border-border bg-card/95 backdrop-blur pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
         {SIDEBAR_TABS.map(tab => (
           <button
             key={tab.key}
@@ -325,7 +325,7 @@ export default function Dashboard() {
             <SheetTitle className="text-base">Ring Off</SheetTitle>
           </div>
           <SidebarTabBar tab={sidebarTab} onSelect={setSidebarTab} />
-          <div className="flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)]">
+          <div className="flex-1 overflow-y-auto">
             <LazyBoundary>
               <Suspense fallback={null}>
                 <SidebarContent tab={sidebarTab} events={events} cameras={cameras} />
@@ -340,7 +340,7 @@ export default function Dashboard() {
 
       {/* Camera fullscreen modal */}
       {expandedCamera && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in"
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] animate-fade-in"
           onClick={() => setExpandedCamera(null)}>
           <div className="w-full max-w-4xl rounded-xl overflow-hidden border border-border bg-black"
             onClick={e => e.stopPropagation()}>
@@ -361,7 +361,7 @@ export default function Dashboard() {
       )}
 
       {/* Toast notifications */}
-      <div className="fixed bottom-20 right-4 lg:bottom-4 z-40 flex flex-col gap-2 items-end">
+      <div className="fixed bottom-[calc(5rem_+_env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))] lg:bottom-4 lg:right-4 z-40 flex flex-col gap-2 items-end">
         {toasts.map(t => {
           const isPerson = t.event.kind === 'motion' && t.event.person_detected
           return (
