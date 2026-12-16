@@ -9,7 +9,8 @@ import { Separator } from '@/components/ui/separator'
 import { Badge } from '@/components/ui/badge'
 import CameraEditor from '@/components/CameraEditor'
 import { api } from '@/lib/api'
-import type { AidotCountry, LightsState, Settings } from '@/types'
+import { RING_STATUS, type RingState } from '@/lib/ringStatus'
+import type { AidotCountry, LightsState, Settings, Status } from '@/types'
 
 interface Props {
   open: boolean
@@ -19,6 +20,7 @@ interface Props {
 
 export default function SettingsSheet({ open, onOpenChange, onCamerasChanged }: Props) {
   const [settings, setSettings] = useState<Settings | null>(null)
+  const [ringState, setRingState] = useState<RingState>('checking')
   const [haUrl, setHaUrl] = useState('')
   const [haToken, setHaToken] = useState('')
   const [aidotPassword, setAidotPassword] = useState('')
@@ -36,13 +38,20 @@ export default function SettingsSheet({ open, onOpenChange, onCamerasChanged }: 
 
   useEffect(() => {
     if (!open) return
+    let cancelled = false
+    setRingState('checking')
     api.get<Settings>('/api/settings').then(s => {
+      if (cancelled) return
       setSettings(s)
       setHaUrl(s.ha_url)
     })
+    api.get<Status>('/api/status')
+      .then(s => { if (!cancelled) setRingState(s.ring_configured ? 'signed_in' : 'not_signed_in') })
+      .catch(() => { if (!cancelled) setRingState('unavailable') })
     api.get<AidotCountry[]>('/api/lights/countries')
       .then(setCountries)
       .catch(() => setCountries([]))
+    return () => { cancelled = true }
   }, [open])
 
   function refreshLightState() {
@@ -130,6 +139,7 @@ export default function SettingsSheet({ open, onOpenChange, onCamerasChanged }: 
   const toggle = (key: 'record_motion' | 'record_ding' | 'notify_on_motion' | 'notify_on_ding' | 'notify_on_low_battery' | 'notify_on_connection_lost', val: boolean) =>
     setSettings(s => s ? { ...s, [key]: val } : s)
 
+  const ringView = RING_STATUS[ringState]
   const currentCountry = settings?.aidot_country || 'US'
   const baseCountries = countries.length
     ? countries
@@ -153,9 +163,9 @@ export default function SettingsSheet({ open, onOpenChange, onCamerasChanged }: 
             <div className="flex items-center justify-between rounded-lg border border-border bg-accent/30 px-4 py-3">
               <div>
                 <p className="text-sm font-medium">Status</p>
-                <p className="text-xs text-muted-foreground mt-0.5">Token stored in ring-mqtt config</p>
+                <p className="text-xs text-muted-foreground mt-0.5">{ringView.detail}</p>
               </div>
-              <Badge variant="success">Connected</Badge>
+              <Badge variant={ringView.tone}>{ringView.label}</Badge>
             </div>
             <Button variant="outline" size="sm" className="w-full" onClick={rerunSetup}>
               Run setup again

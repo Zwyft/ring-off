@@ -119,6 +119,20 @@ export interface Status {
   ha_configured: boolean
 }
 
+export type HttpsHealthStatus = 'ok' | 'expiring' | 'expired' | 'off' | 'error'
+
+export interface HealthStatus {
+  ring: {
+    signed_in: boolean
+  }
+  https: {
+    status: HttpsHealthStatus
+    expires_at: string | null
+    days_left: number | null
+    error: string | null
+  }
+}
+
 export interface AppStatus {
   auth_required: boolean
   authenticated: boolean

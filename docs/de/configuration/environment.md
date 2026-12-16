@@ -29,12 +29,15 @@ Die Spalte **Dienst** zeigt, welcher Container eine Variable liest. Wo es beide 
 
 ## Optionaler HTTPS-Dienst {#https-service}
 
-Diese zwei Variablen liest `docker-compose.yml` für den optionalen Dienst `caddy`. Webapp und Recorder lesen sie nicht.
+Diese Variablen liest `docker-compose.yml` für den optionalen Dienst `caddy` und die Gesundheitskarte im Dashboard.
 
 | Variable | Dienst | Standard | Beschreibung |
 |---|---|---|---|
-| `RING_OFF_HTTPS_HOST` | caddy | `localhost` | Hostname oder IP-Adresse in der Browser-URL. Caddy nutzt sie im Zertifikat. |
+| `RING_OFF_HTTPS_HOST` | caddy, webapp | `localhost` (caddy); Browser-Host (webapp) | Hostname oder IP-Adresse in der Browser-URL. Caddy nutzt sie im Zertifikat. Die Webapp nutzt sie für die Zertifikatsprüfung. |
 | `HTTPS_PORT` | caddy | `8443` | Host-Port für HTTPS. Der Container lauscht immer auf 8443. |
+| `HTTPS_CERT_FILE` | webapp | — | Pfad zu einem PEM-Zertifikat in der Webapp. Damit prüfst du ein eingebundenes Zertifikat statt `caddy:8443`. |
+| `HTTPS_HEALTH_HOST` | webapp | `caddy` in Compose | Host, den die Webapp für die Ablaufprüfung kontaktiert. |
+| `HTTPS_HEALTH_PORT` | webapp | `8443` | Port für diese Prüfung. |
 
 Siehe [HTTPS & Gegensprechen](/de/guides/https-talk).
 

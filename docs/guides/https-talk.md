@@ -11,6 +11,15 @@ When a doorbell rings, the dashboard shows a doorbell card with a snapshot, **Vi
 - If you open the dashboard over plain HTTP, the card stays visible, but **Talk** shows that HTTPS is needed.
 - Starting talk does not change your Ring sign-in.
 
+## Health card {#health-card}
+
+The dashboard shows a **System health** card with two checks:
+
+- **HTTPS certificate** — shows the expiry date and the days left. The badge turns amber when 30 days or fewer remain, and red when the certificate has expired. The webapp reads the certificate from Caddy at `caddy:8443` inside the Docker network.
+- **Ring sign-in** — shows **Signed in** when a Ring token is saved for ring-mqtt. When it shows **Not signed in**, open **Settings** and select **Run setup again** to sign in.
+
+When the HTTPS service is not running, the card shows **Off**. If you use another HTTPS proxy, mount the certificate into the webapp and set `HTTPS_CERT_FILE` — see [Environment variables](/configuration/environment#https-service).
+
 ## Start the HTTPS service {#start-the-https-service}
 
 The optional `caddy` service adds HTTPS on port **8443**. Your existing HTTP port 8080 keeps working. Start the service with the `https` profile:
@@ -48,6 +57,9 @@ services:
     volumes:
       - ./certs/cert.pem:/certs/cert.pem:ro
       - ./certs/key.pem:/certs/key.pem:ro
+    environment:
+      - RING_OFF_HTTPS_HOST=my-host.example.com
+  webapp:
     environment:
       - RING_OFF_HTTPS_HOST=my-host.example.com
 ```

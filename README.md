@@ -170,6 +170,9 @@ services:
       - ./certs/key.pem:/certs/key.pem:ro
     environment:
       - RING_OFF_HTTPS_HOST=my-host.example.com
+  webapp:
+    environment:
+      - RING_OFF_HTTPS_HOST=my-host.example.com
 ```
 
 Start it with `docker compose --profile https up -d` and open `https://my-host.example.com:8443`. With Tailscale, create the files with:
@@ -179,6 +182,8 @@ tailscale cert --cert-file cert.pem --key-file key.pem my-host.tailnet.ts.net
 ```
 
 WebRTC media still connects directly to port 8555 on the host name used for the HTTPS page. If that name does not resolve to the Docker host, set `WEBRTC_CANDIDATE_HOST` on the webapp.
+
+The dashboard shows a **System health** card with the HTTPS certificate expiry and the Ring sign-in status. It reads the certificate from Caddy at `caddy:8443` inside Docker. If you use another HTTPS proxy, mount the certificate into the webapp and set `HTTPS_CERT_FILE`.
 
 ---
 

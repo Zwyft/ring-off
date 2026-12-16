@@ -5,6 +5,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Separator } from '@/components/ui/separator'
 import CameraCard, { VideoPlayer } from '@/components/CameraCard'
 import DoorbellAnswerCard from '@/components/DoorbellAnswerCard'
+import HealthCard from '@/components/HealthCard'
 import { useAspect } from '@/lib/aspect'
 import ChimeCard from '@/components/ChimeCard'
 import LightCard from '@/components/LightCard'
@@ -162,6 +163,8 @@ export default function Dashboard() {
           {frontDoorCamera && (
             <DoorbellAnswerCard camera={frontDoorCamera} latestDing={latestDing} />
           )}
+
+          <HealthCard onOpenSettings={() => setSettingsOpen(true)} />
 
           <div className="mb-4 flex items-center justify-between">
             <h2 className="font-semibold text-sm text-muted-foreground uppercase tracking-widest">Cameras</h2>

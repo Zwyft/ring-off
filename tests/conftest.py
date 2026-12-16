@@ -29,6 +29,9 @@ def app(tmp_path, monkeypatch):
     monkeypatch.setattr(main, "SNAPSHOT_DIR", tmp_path / "webapp" / "snapshots")
     monkeypatch.setattr(main, "RTSP_USER", "")
     monkeypatch.setattr(main, "RTSP_PASS", "")
+    monkeypatch.setattr(main, "HTTPS_CERT_FILE", "")
+    monkeypatch.setattr(main, "HTTPS_HEALTH_HOST", "")
+    monkeypatch.setattr(main, "RING_OFF_HTTPS_HOST", "")
 
     # Never touch the network or a real go2rtc from a test.
     monkeypatch.setattr(main, "_go2rtc_put_stream", lambda name, src: True)

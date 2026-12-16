@@ -18,8 +18,10 @@ import asyncio
 import base64
 import hashlib
 import json
+import math
 import os
 import socket
+import ssl
 import time
 import unicodedata
 import re
@@ -34,6 +36,7 @@ from urllib.parse import quote, unquote, urlsplit
 
 import baseus_cloud
 import bcrypt
+from cryptography import x509
 import yaml
 import docker
 import httpx
@@ -85,6 +88,14 @@ WEBRTC_PORT       = int(os.getenv("WEBRTC_PORT",        "8555"))
 # reach this app, which is the same machine in the standard compose setup. Set
 # it when the app sits behind a reverse proxy on another host.
 WEBRTC_CANDIDATE_HOST = os.getenv("WEBRTC_CANDIDATE_HOST", "").strip()
+# Health card: read the HTTPS certificate expiry from a mounted PEM file or by
+# probing Caddy on the Docker network. Compose sets HTTPS_HEALTH_HOST=caddy.
+HTTPS_CERT_FILE = os.getenv("HTTPS_CERT_FILE", "").strip()
+HTTPS_HEALTH_HOST = os.getenv("HTTPS_HEALTH_HOST", "").strip()
+HTTPS_HEALTH_PORT = int(os.getenv("HTTPS_HEALTH_PORT", "8443"))
+RING_OFF_HTTPS_HOST = os.getenv("RING_OFF_HTTPS_HOST", "").strip()
+HTTPS_EXPIRY_WARN_DAYS = 30
+
 def _app_version() -> str:
     """One version for the UI, the image and the Ring User-Agent.
 
@@ -1288,6 +1299,111 @@ async def get_status():
         "ring_configured": ring_token_present(),
         "ha_configured": bool(cfg.get("ha_url") and cfg.get("ha_token")),
     }
+
+
+def _certificate_expiry(data: bytes) -> datetime:
+    """Read notAfter from a PEM certificate chain or a DER certificate."""
+    cert = (x509.load_pem_x509_certificates(data)[0]
+            if b"-----BEGIN CERTIFICATE-----" in data
+            else x509.load_der_x509_certificate(data))
+    return cert.not_valid_after_utc
+
+
+def _probe_https_certificate(host: str, port: int, server_name: str) -> bytes:
+    """Get the certificate Caddy serves, without trusting it for this check."""
+    candidate = server_name.strip().strip("[]")
+    sni: str | None = candidate or None
+    if sni:
+        try:
+            socket.inet_pton(socket.AF_INET6 if ":" in sni else socket.AF_INET, sni)
+            sni = None                            # IP addresses do not use SNI
+        except OSError:
+            pass
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    with socket.create_connection((host, port), timeout=2) as sock:
+        with context.wrap_socket(sock, server_hostname=sni) as tls:
+            der = tls.getpeercert(binary_form=True)
+    if not der:
+        raise ssl.SSLError("peer returned no certificate")
+    return der
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _https_health(server_name: str) -> dict:
+    """Certificate status for the dashboard health card."""
+    off = {"status": "off", "expires_at": None, "days_left": None, "error": None}
+
+    def failed(error: str) -> dict:
+        return {**off, "status": "error", "error": error}
+
+    if HTTPS_CERT_FILE:
+        try:
+            raw = Path(HTTPS_CERT_FILE).read_bytes()
+        except FileNotFoundError:
+            return failed("Certificate file not found.")
+        except OSError as err:
+            print(f"HTTPS health: could not read {HTTPS_CERT_FILE}: {err}")
+            return failed("Could not read the certificate file.")
+    elif HTTPS_HEALTH_HOST:
+        try:
+            raw = _probe_https_certificate(HTTPS_HEALTH_HOST, HTTPS_HEALTH_PORT,
+                                           server_name)
+        except ssl.SSLError as err:
+            # Caddy answered, but the TLS handshake failed (for example a
+            # host name that does not match the certificate).
+            print(f"HTTPS health: TLS handshake failed: {err}")
+            return failed("Could not check the HTTPS certificate.")
+        except OSError:
+            # Usually Caddy is not running, which means HTTPS is off.
+            return off
+        except Exception as err:
+            print(f"HTTPS health probe failed: {err}")
+            return failed("Could not check the HTTPS certificate.")
+    else:
+        return off
+
+    try:
+        expires = _certificate_expiry(raw)
+    except Exception as err:
+        print(f"HTTPS health: could not parse certificate: {err}")
+        return failed("Could not read the certificate expiry date.")
+
+    seconds = (expires - _utcnow()).total_seconds()
+    if seconds <= 0:
+        status = "expired"
+        days_left = int(seconds // 86400)
+    else:
+        days_left = math.ceil(seconds / 86400)
+        status = "expiring" if days_left <= HTTPS_EXPIRY_WARN_DAYS else "ok"
+    return {"status": status,
+            "expires_at": expires.isoformat().replace("+00:00", "Z"),
+            "days_left": days_left, "error": None}
+
+
+def _request_server_name(request: Request) -> str:
+    """Host name to ask Caddy for, so the probe gets the same certificate as the browser."""
+    if RING_OFF_HTTPS_HOST:
+        return RING_OFF_HTTPS_HOST
+    host = (request.headers.get("x-forwarded-host", "").split(",")[0].strip()
+            or request.headers.get("host", ""))
+    return _split_host(host) if host else ""
+
+
+@app.get("/api/health")
+async def get_health(request: Request):
+    """Dashboard health card: HTTPS certificate expiry and Ring sign-in."""
+    server_name = _request_server_name(request)
+    https = await asyncio.to_thread(_https_health, server_name)
+    return {
+        "https": https,
+        "ring": {"signed_in": ring_token_present()},
+    }
+
 
 # ── Guided setup ──────────────────────────────────────────────────────────────
 

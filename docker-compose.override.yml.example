@@ -47,6 +47,9 @@ services:
   #     - ./certs/key.pem:/certs/key.pem:ro
   #   environment:
   #     - RING_OFF_HTTPS_HOST=my-host.example.com
+  # webapp:
+  #   environment:
+  #     - RING_OFF_HTTPS_HOST=my-host.example.com
 
   # ── WebRTC behind a reverse proxy on another machine ────────────────────────
   # webapp:

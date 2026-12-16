@@ -100,6 +100,10 @@ services:
       - GO2RTC_CONTAINER=ring-go2rtc
       - RING_CONTAINER=ring-mqtt
       - RING_MQTT_CONFIG=/ring-mqtt-data/config.json
+      # Health card: probe the optional HTTPS service for its certificate.
+      - HTTPS_HEALTH_HOST=caddy
+      - HTTPS_HEALTH_PORT=8443
+      - RING_OFF_HTTPS_HOST=${RING_OFF_HTTPS_HOST:-}
       - RTSP_HOST=ring-mqtt
       - RTSP_PORT=8554
       - VIDEO_PATH=/videos

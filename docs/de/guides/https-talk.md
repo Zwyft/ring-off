@@ -11,6 +11,15 @@ Wenn es klingelt, zeigt das Dashboard eine Klingelkarte mit Vorschaubild, **View
 - Öffnest du das Dashboard über einfaches HTTP, bleibt die Karte sichtbar, aber **Talk** meldet, dass HTTPS nötig ist.
 - Das Starten eines Gesprächs ändert deine Ring-Anmeldung nicht.
 
+## Gesundheitskarte {#health-card}
+
+Das Dashboard zeigt eine Karte **System health** mit zwei Prüfungen:
+
+- **HTTPS certificate** — zeigt das Ablaufdatum und die verbleibenden Tage. Die Markierung wird gelb, wenn 30 Tage oder weniger übrig sind, und rot, wenn das Zertifikat abgelaufen ist. Die Webapp liest das Zertifikat von Caddy unter `caddy:8443` im Docker-Netz.
+- **Ring sign-in** — zeigt **Signed in**, wenn ein Ring-Token für ring-mqtt gespeichert ist. Steht dort **Not signed in**, öffne **Settings** und wähle **Run setup again**, um dich anzumelden.
+
+Läuft der HTTPS-Dienst nicht, zeigt die Karte **Off**. Wenn du einen anderen HTTPS-Proxy nutzt, binde das Zertifikat in die Webapp ein und setze `HTTPS_CERT_FILE` – siehe [Umgebungsvariablen](/de/configuration/environment#https-service).
+
 ## HTTPS-Dienst starten {#start-the-https-service}
 
 Der optionale Dienst `caddy` ergänzt HTTPS auf Port **8443**. Dein bestehender HTTP-Port 8080 funktioniert weiter. Starte den Dienst mit dem Profil `https`:
@@ -48,6 +57,9 @@ services:
     volumes:
       - ./certs/cert.pem:/certs/cert.pem:ro
       - ./certs/key.pem:/certs/key.pem:ro
+    environment:
+      - RING_OFF_HTTPS_HOST=my-host.example.com
+  webapp:
     environment:
       - RING_OFF_HTTPS_HOST=my-host.example.com
 ```
