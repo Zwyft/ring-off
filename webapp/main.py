@@ -49,6 +49,7 @@ from pydantic import BaseModel
 import paho.mqtt.client as mqtt
 from ring_doorbell import Auth, Requires2FAError
 from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.middleware.gzip import GZipMiddleware
 
 from aidot_lights import (
     LightManager, LightError, normalize_schedule, supported_countries, valid_ip,
@@ -1230,8 +1231,31 @@ async def lifespan(app: FastAPI):
     app.state.mqtt.loop_stop()
 
 
+class FrontendGZipMiddleware:
+    """Gzip only the built frontend (HTML, JS, CSS).
+
+    The JS bundle is about 888 KB, so compressing it cuts the first load on a
+    phone to about a quarter. Streaming responses such as MJPEG snapshots must
+    stay raw: gzip on a multipart image stream wastes CPU on already-compressed
+    JPEG frames and can break the picture in the browser.
+    """
+
+    def __init__(self, app):
+        self.app = app
+        self.gzip = GZipMiddleware(app, minimum_size=500)
+
+    async def __call__(self, scope, receive, send):
+        path = scope.get("path", "")
+        if (scope["type"] == "http"
+                and (path == "/" or path.startswith("/assets/"))):
+            await self.gzip(scope, receive, send)
+        else:
+            await self.app(scope, receive, send)
+
+
 app = FastAPI(lifespan=lifespan)
 app.add_middleware(AuthMiddleware)
+app.add_middleware(FrontendGZipMiddleware)
 
 # ── Pydantic models ───────────────────────────────────────────────────────────
 

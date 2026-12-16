@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Pre-wake camera on alert** — after a motion or doorbell alert, Ring Off wakes the camera and keeps it awake for a short time so the live view starts fast. Set the hold time in Settings → Push Notifications (30 s by default, 0 turns it off). A tap on a push notification snapshot extends an active hold. One hold never lasts longer than 2 minutes.
 
 ### Fixed
+- **Frontend loaded slowly on a phone** — the JavaScript bundle is about 888 KB and was sent uncompressed. Ring Off now compresses the HTML, JS and CSS frontend files with gzip, so the bundle is about 245 KB over the network. Live video streams stay uncompressed.
 - **Camera tap showed a black box while the stream started** — the camera card, the doorbell live view and the expanded view now keep the last snapshot on screen until the first live frame arrives.
 - **ntfy image upload failures were hidden** — when the ntfy server rejected a snapshot, Ring Off silently sent text only. It now logs a warning with the HTTP status and reason before the text fallback.
 - **Two-way talk keeps ring-mqtt's token** — go2rtc may refresh the Ring token in memory, but its copy lacks ring-mqtt's push-notification data. Ring Off never writes that copy back to `ring-state.json`, so ring-mqtt keeps its saved token and push notifications.

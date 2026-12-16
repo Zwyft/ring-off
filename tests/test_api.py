@@ -352,6 +352,49 @@ def test_entities_are_matched_on_id_and_friendly_name(app, monkeypatch):
 
 # ── Frontend cache headers ────────────────────────────────────────────────────
 
+def test_frontend_assets_are_gzipped_and_streams_are_not(tmp_path):
+    """The 888 KB bundle gets gzip; MJPEG streams must stay raw."""
+    import main
+    from fastapi import FastAPI
+    from fastapi.responses import StreamingResponse
+    from fastapi.testclient import TestClient
+
+    (tmp_path / "assets").mkdir()
+    body = "console.log('ring off');\n" * 200
+    (tmp_path / "assets" / "index-abc123.js").write_bytes(body.encode())
+    site = FastAPI()
+    site.add_middleware(main.FrontendGZipMiddleware)
+
+    @site.get("/stream/cam")
+    def stream():
+        return StreamingResponse(
+            iter([b"\xff\xd8frame" * 200]),
+            media_type="multipart/x-mixed-replace; boundary=ffmpeg")
+
+    site.mount("/", main.FrontendFiles(directory=str(tmp_path), html=True))
+    client = TestClient(site)
+
+    response = client.get("/assets/index-abc123.js",
+                          headers={"Accept-Encoding": "gzip"})
+    assert response.status_code == 200
+    assert response.headers.get("content-encoding") == "gzip"
+    assert response.text == body
+
+    plain = client.get("/assets/index-abc123.js",
+                      headers={"Accept-Encoding": "identity"})
+    assert plain.headers.get("content-encoding") is None
+
+    video = client.get("/stream/cam", headers={"Accept-Encoding": "gzip"})
+    assert video.status_code == 200
+    assert video.headers.get("content-encoding") is None
+    assert video.content.startswith(b"\xff\xd8frame")
+
+
+def test_app_enables_frontend_gzip_compression(app):
+    """The real app must carry the frontend compression middleware."""
+    middleware = [m.cls for m in app.app.user_middleware]
+    assert app.FrontendGZipMiddleware in middleware
+
 def test_index_is_revalidated_and_assets_are_immutable(tmp_path):
     """A cached index.html kept serving the old UI after an update."""
     import main
