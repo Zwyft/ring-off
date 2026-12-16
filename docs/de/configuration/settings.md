@@ -30,6 +30,7 @@ Siehe [Aufnahmen & NAS](/de/guides/recording).
 | Einstellung | Standard | Bedeutung |
 |---|---|---|
 | Notification URL | – | ntfy.sh-Topic-URL oder Gotify-URL `/message?token=TOKEN` |
+| Dashboard URL | – | Öffentliche Adresse für Vorschaubilder und Tipp-Links in Push-Benachrichtigungen |
 | Notify on Motion | an | Push bei Bewegung |
 | Notify on Doorbell | an | Push, wenn jemand klingelt |
 | Notify on Low Battery | an | Hinweis, wenn ein Akku unter den Schwellwert fällt |

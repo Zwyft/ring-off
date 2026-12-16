@@ -104,6 +104,11 @@ services:
       - HTTPS_HEALTH_HOST=caddy
       - HTTPS_HEALTH_PORT=8443
       - RING_OFF_HTTPS_HOST=${RING_OFF_HTTPS_HOST:-}
+      # Public address used for snapshot images and tap links in notifications.
+      # The default follows the HTTPS host and host port; set RING_OFF_PUBLIC_URL
+      # when the dashboard is reached through another address or port 443.
+      - RING_OFF_HTTPS_PORT=${HTTPS_PORT:-8443}
+      - RING_OFF_PUBLIC_URL=${RING_OFF_PUBLIC_URL:-}
       - RTSP_HOST=ring-mqtt
       - RTSP_PORT=8554
       - VIDEO_PATH=/videos

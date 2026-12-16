@@ -90,6 +90,7 @@ export default function SettingsSheet({ open, onOpenChange, onCamerasChanged }: 
         record_duration:           settings.record_duration,
         retention_days:            settings.retention_days,
         notify_url:                settings.notify_url,
+        public_url:                settings.public_url,
         notify_on_motion:          settings.notify_on_motion,
         notify_on_ding:            settings.notify_on_ding,
         notify_on_low_battery:     settings.notify_on_low_battery,
@@ -362,6 +363,22 @@ export default function SettingsSheet({ open, onOpenChange, onCamerasChanged }: 
               <p className="text-xs text-muted-foreground">
                 ntfy.sh: <code className="text-foreground">https://ntfy.sh/your-topic</code>
                 {' · '}Gotify: <code className="text-foreground">https://gotify.host/message?token=TOKEN</code>
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="public-url">Dashboard URL</Label>
+              <Input
+                id="public-url"
+                type="url"
+                placeholder="https://my-host:8443"
+                value={settings?.public_url ?? ''}
+                onChange={e => setSettings(s => s ? { ...s, public_url: e.target.value } : s)}
+              />
+              <p className="text-xs text-muted-foreground">
+                Used for snapshot images and tap links in push notifications.
+                ntfy uploads the image directly; Gotify loads it from this URL.
+                Leave blank to use RING_OFF_PUBLIC_URL or the HTTPS host.
               </p>
             </div>
 

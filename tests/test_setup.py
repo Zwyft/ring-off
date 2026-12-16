@@ -191,7 +191,7 @@ def test_a_missing_url_is_rejected(app):
 
 
 def test_a_successful_test_reports_ok(app, monkeypatch):
-    async def fake(url, title, body):
+    async def fake(url, title, body, **kwargs):
         return True, "HTTP 200"
     monkeypatch.setattr(app, "post_notification", fake)
     result = get(app.setup_test_notification(
@@ -201,7 +201,7 @@ def test_a_successful_test_reports_ok(app, monkeypatch):
 
 def test_a_failing_test_surfaces_the_reason(app, monkeypatch):
     """A wrong URL used to fail silently into the log."""
-    async def fake(url, title, body):
+    async def fake(url, title, body, **kwargs):
         return False, "HTTP 404 — topic not found"
     monkeypatch.setattr(app, "post_notification", fake)
     result = get(app.setup_test_notification(
@@ -216,7 +216,7 @@ def test_the_saved_url_is_used_when_none_is_supplied(app, monkeypatch):
     app.save_settings(settings)
 
     seen = {}
-    async def fake(url, title, body):
+    async def fake(url, title, body, **kwargs):
         seen["url"] = url
         return True, "HTTP 200"
     monkeypatch.setattr(app, "post_notification", fake)

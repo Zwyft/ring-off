@@ -51,6 +51,7 @@ export interface Settings {
   record_duration: number
   retention_days: number
   notify_url: string
+  public_url: string
   notify_on_motion: boolean
   notify_on_ding: boolean
   notify_on_low_battery: boolean

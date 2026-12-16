@@ -29,11 +29,15 @@ def app(tmp_path, monkeypatch):
     monkeypatch.setattr(main, "SNAPSHOT_DIR", tmp_path / "webapp" / "snapshots")
     monkeypatch.setattr(main, "CERTIFICATE_ALERT_FILE",
                         tmp_path / "webapp" / "certificate-alert.json")
+    monkeypatch.setattr(main, "NOTIFICATION_SECRET_FILE",
+                        tmp_path / "webapp" / "notification-secret")
     monkeypatch.setattr(main, "RTSP_USER", "")
     monkeypatch.setattr(main, "RTSP_PASS", "")
     monkeypatch.setattr(main, "HTTPS_CERT_FILE", "")
     monkeypatch.setattr(main, "HTTPS_HEALTH_HOST", "")
     monkeypatch.setattr(main, "RING_OFF_HTTPS_HOST", "")
+    monkeypatch.setattr(main, "RING_OFF_HTTPS_PORT", 8443)
+    monkeypatch.setattr(main, "RING_OFF_PUBLIC_URL", "")
 
     # Never touch the network or a real go2rtc from a test.
     monkeypatch.setattr(main, "_go2rtc_put_stream", lambda name, src: True)
@@ -43,6 +47,7 @@ def app(tmp_path, monkeypatch):
     main.events.clear()
     main.device_states.clear()
     main.snapshots.clear()
+    main._snapshot_times.clear()
     main.motion_attrs.clear()
     main.ws_clients.clear()
     main.app_sessions.clear()
@@ -54,6 +59,7 @@ def app(tmp_path, monkeypatch):
     main._low_battery_notified.clear()
     main._device_availability.clear()
     main._certificate_alert_sent_for = None
+    main._notification_secret_cache = None
     main._loop = None
 
     return main

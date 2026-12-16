@@ -321,6 +321,7 @@ These are worth knowing if you deviate from the default compose setup:
 | Clip duration | 60 s | How long each clip is (10–300 s) |
 | Clip retention | 30 days | Auto-delete recordings older than N days (0 = keep forever) |
 | Notification URL | — | ntfy.sh topic URL or Gotify `/message?token=TOKEN` URL |
+| Dashboard URL | — | Public address for snapshot images and tap links in push notifications |
 | Notify on motion | ✅ | Send push notification on motion events |
 | Notify on ding | ✅ | Send push notification when doorbell rings |
 | Notify on low battery | ✅ | Alert when a device battery drops below the threshold |
@@ -346,6 +347,8 @@ https://ntfy.sh/your-secret-topic
 # Gotify (self-hosted)
 https://gotify.yourhost.com/message?token=YOUR_APP_TOKEN
 ```
+
+Motion and doorbell alerts include the latest snapshot when one is available and open the dashboard when tapped. Set **Dashboard URL** in Settings if your phone uses a different address. ntfy receives the image directly; Gotify loads it from this URL.
 
 Ring Off also sends one alert through this URL when the HTTPS certificate has 30 days or fewer left. It sends one alert for each certificate expiry.
 

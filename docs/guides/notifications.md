@@ -2,6 +2,8 @@
 
 Ring Off can push alerts to your phone through **ntfy** or **Gotify**. Paste the endpoint URL into **Settings → Notification URL** and choose which events should notify you.
 
+Motion and doorbell alerts include the latest camera snapshot when one is available. Tap the notification to open the dashboard. Set **Dashboard URL** in Settings to the address your phone can reach, for example `https://my-host:8443`. If it is blank, Ring Off uses `RING_OFF_PUBLIC_URL`, then the HTTPS host and port. ntfy receives the image directly. Gotify loads it from the Dashboard URL, so set that field when you use Gotify.
+
 ## ntfy
 
 [ntfy.sh](https://ntfy.sh) is free and needs no account for public topics.

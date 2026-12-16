@@ -26,6 +26,7 @@ See [Recording & NAS](/guides/recording).
 | Setting | Default | Description |
 |---|---|---|
 | Notification URL | — | ntfy.sh topic URL or Gotify `/message?token=TOKEN` URL |
+| Dashboard URL | — | Public address for snapshot images and tap links in push notifications |
 | Notify on Motion | on | Push on motion events |
 | Notify on Doorbell | on | Push when the doorbell rings |
 | Notify on Low Battery | on | Alert when a battery drops below the threshold |

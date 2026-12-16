@@ -82,6 +82,7 @@ def test_snapshot_payload_is_kept_as_bytes(app, mqtt_handler):
     jpeg = b"\xff\xd8\xff\xe0 not text \x00\x01"
     mqtt_handler("ring/loc1/camera/abc123/snapshot/image", jpeg)
     assert app.snapshots["abc123"] == jpeg
+    assert "abc123" in app._snapshot_times
 
 
 def test_availability_is_tracked(app, mqtt_handler):

@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Optional HTTPS front end** — an optional Caddy service (`docker compose --profile https up -d`) adds HTTPS on port 8443. It uses a local certificate authority by default, or a certificate you mount (for example from Tailscale). This gives browsers a secure page for two-way talk without replacing the HTTP port.
 - **Dashboard health card** — shows the HTTPS certificate expiry date and days left, with warnings at 30 days or fewer and after expiry, and shows whether a Ring sign-in token is stored. The webapp reads the certificate from Caddy (`caddy:8443`) or an optional `HTTPS_CERT_FILE`; `/api/health` returns both checks.
 - **Certificate expiry push alert** — when the HTTPS certificate has 30 days or fewer left, Ring Off sends one push notification through the existing notification URL. The alert is stored, so a restart does not send it again.
+- **Snapshot images and tap links in push notifications** — motion and doorbell alerts include the latest camera snapshot when one is available and open the dashboard when tapped. Set the Dashboard URL in Settings, or use `RING_OFF_PUBLIC_URL` / the HTTPS host.
 
 ### Fixed
 - **Two-way talk keeps ring-mqtt's token** — go2rtc may refresh the Ring token in memory, but its copy lacks ring-mqtt's push-notification data. Ring Off never writes that copy back to `ring-state.json`, so ring-mqtt keeps its saved token and push notifications.

@@ -35,6 +35,8 @@ The **Service** column says which container reads a variable. Where both do — 
 |---|---|---|---|
 | `RING_OFF_HTTPS_HOST` | caddy, webapp | `localhost` (caddy); browser host (webapp) | Host name or IP address in the browser URL. Caddy uses it in the certificate. The webapp uses it for the certificate check. |
 | `HTTPS_PORT` | caddy | `8443` | Host port for HTTPS. The container always listens on 8443. |
+| `RING_OFF_PUBLIC_URL` | webapp | — | Public dashboard URL for snapshot images and tap links in notifications. Overrides the HTTPS host fallback. |
+| `RING_OFF_HTTPS_PORT` | webapp | `8443` | Host HTTPS port used to build notification links when `RING_OFF_PUBLIC_URL` is empty. |
 | `HTTPS_CERT_FILE` | webapp | — | Path to a PEM certificate inside the webapp. Use it to check a mounted certificate instead of `caddy:8443`. |
 | `HTTPS_HEALTH_HOST` | webapp | `caddy` in Compose | Host that the webapp contacts for the certificate expiry check. |
 | `HTTPS_HEALTH_PORT` | webapp | `8443` | Port for that check. |

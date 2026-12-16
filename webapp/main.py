@@ -17,6 +17,7 @@ FastAPI server providing:
 import asyncio
 import base64
 import hashlib
+import hmac
 import json
 import math
 import os
@@ -94,6 +95,8 @@ HTTPS_CERT_FILE = os.getenv("HTTPS_CERT_FILE", "").strip()
 HTTPS_HEALTH_HOST = os.getenv("HTTPS_HEALTH_HOST", "").strip()
 HTTPS_HEALTH_PORT = int(os.getenv("HTTPS_HEALTH_PORT", "8443"))
 RING_OFF_HTTPS_HOST = os.getenv("RING_OFF_HTTPS_HOST", "").strip()
+RING_OFF_HTTPS_PORT = int(os.getenv("RING_OFF_HTTPS_PORT", "8443"))
+RING_OFF_PUBLIC_URL = os.getenv("RING_OFF_PUBLIC_URL", "").strip().rstrip("/")
 HTTPS_EXPIRY_WARN_DAYS = 30
 CERTIFICATE_ALERT_INTERVAL = 6 * 60 * 60
 
@@ -126,6 +129,8 @@ pending_auth: dict         = {}   # session_id → {auth, email, password}
 ws_clients: set[WebSocket] = set()
 device_states: dict        = {}   # device_id → device info
 snapshots: dict[str, bytes]= {}   # device_id → latest JPEG bytes
+_snapshot_times: dict[str, float] = {}   # device_id → arrival time
+SNAPSHOT_FRESH_SECONDS = 2.0
 motion_attrs: dict         = {}   # device_id → latest motion/attributes payload
 app_sessions: dict[str, float] = {}  # session token → expiry (unix seconds)
 _login_attempts: dict[str, list[float]] = {}  # client ip → recent failure times
@@ -144,6 +149,7 @@ SETTINGS_DEFAULTS: dict = {
     "record_duration":           60,
     "retention_days":            30,
     "notify_url":                "",
+    "public_url":                "",
     "notify_on_motion":          True,
     "notify_on_ding":            True,
     "notify_on_low_battery":     True,
@@ -236,7 +242,10 @@ EVENTS_FILE    = Path(os.getenv("EVENTS_FILE", str(SETTINGS_FILE.parent / "event
 SNAPSHOT_DIR   = Path(os.getenv("SNAPSHOT_DIR", str(SETTINGS_FILE.parent / "snapshots")))
 CERTIFICATE_ALERT_FILE = Path(os.getenv(
     "CERTIFICATE_ALERT_FILE", str(SETTINGS_FILE.parent / "certificate-alert.json")))
+NOTIFICATION_SECRET_FILE = Path(os.getenv(
+    "NOTIFICATION_SECRET_FILE", str(SETTINGS_FILE.parent / "notification-secret")))
 _certificate_alert_sent_for: str | None = None
+_notification_secret_cache: bytes | None = None
 MAX_EVENTS     = 200
 _snapshot_lock = threading.Lock()
 
@@ -268,11 +277,21 @@ def load_snapshots() -> None:
     """Restore the last JPEG per camera, so thumbnails survive a restart."""
     try:
         for image in SNAPSHOT_DIR.glob("*.jpg"):
-            snapshots[image.stem] = image.read_bytes()
+            try:
+                snapshots[image.stem] = image.read_bytes()
+                _snapshot_times[image.stem] = image.stat().st_mtime
+            except OSError:
+                continue
     except Exception:
         pass
     if snapshots:
         print(f"Restored {len(snapshots)} snapshots")
+
+
+def store_snapshot(device_id: str, payload: bytes) -> None:
+    """Keep the latest JPEG and its arrival time for fresh alert images."""
+    snapshots[device_id] = payload
+    _snapshot_times[device_id] = time.time()
 
 
 def save_snapshot(device_id: str, payload: bytes) -> None:
@@ -289,6 +308,7 @@ def forget_device(device_id: str) -> None:
     device_states.pop(device_id, None)
     motion_attrs.pop(device_id, None)
     snapshots.pop(device_id, None)
+    _snapshot_times.pop(device_id, None)
     _device_availability.pop(device_id, None)
     _low_battery_notified.discard(device_id)
     with _snapshot_lock:
@@ -401,27 +421,206 @@ lights = LightManager(load_settings, broadcast)
 
 # ── Push notifications ────────────────────────────────────────────────────────
 
-async def post_notification(url: str, title: str, body: str) -> tuple[bool, str]:
+def _valid_public_url(value: str) -> str:
+    value = (value or "").strip().rstrip("/")
+    if not value or "?" in value or "#" in value:
+        return ""
+    try:
+        parsed = urlsplit(value)
+        port = parsed.port
+    except ValueError:
+        return ""
+    if (parsed.scheme not in ("http", "https") or not parsed.hostname
+            or parsed.netloc.endswith(":")
+            or (port is not None and not 1 <= port <= 65535)
+            or parsed.username or parsed.password
+            or parsed.query or parsed.fragment):
+        return ""
+    return value
+
+
+def _public_base_url() -> str:
+    """Public dashboard address for notification images and tap links."""
+    configured = _valid_public_url(load_settings().get("public_url") or "")
+    if configured:
+        return configured
+    if RING_OFF_PUBLIC_URL:
+        env_url = _valid_public_url(RING_OFF_PUBLIC_URL)
+        if env_url:
+            return env_url
+    if RING_OFF_HTTPS_HOST:
+        return f"https://{RING_OFF_HTTPS_HOST}:{RING_OFF_HTTPS_PORT}"
+    return ""
+
+
+def _notification_secret() -> bytes:
+    """Stable key for short-lived snapshot links."""
+    global _notification_secret_cache
+    if _notification_secret_cache:
+        return _notification_secret_cache
+    try:
+        stored = NOTIFICATION_SECRET_FILE.read_text().strip()
+        if stored:
+            _notification_secret_cache = bytes.fromhex(stored)
+            return _notification_secret_cache
+    except (OSError, ValueError):
+        pass
+    secret = secrets.token_bytes(32)
+    try:
+        _atomic_write(NOTIFICATION_SECRET_FILE, secret.hex())
+        try:
+            os.chmod(NOTIFICATION_SECRET_FILE, 0o600)
+        except OSError:
+            pass
+    except OSError as err:
+        print(f"Could not save notification secret: {err}")
+    _notification_secret_cache = secret
+    return secret
+
+
+def _b64url_encode(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+
+def _b64url_decode(value: str) -> bytes:
+    return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+
+
+def _snapshot_token(device_id: str, ttl: int = 900) -> str:
+    payload = json.dumps(
+        {"device_id": device_id, "exp": int(time.time()) + ttl},
+        separators=(",", ":"),
+    ).encode()
+    body = _b64url_encode(payload)
+    signature = hmac.new(_notification_secret(), body.encode(), hashlib.sha256).digest()
+    return f"{body}.{_b64url_encode(signature)}"
+
+
+def _verify_snapshot_token(token: str) -> str | None:
+    try:
+        body, signature = token.split(".", 1)
+        expected = hmac.new(
+            _notification_secret(), body.encode(), hashlib.sha256).digest()
+        if not hmac.compare_digest(_b64url_encode(expected), signature):
+            return None
+        payload = json.loads(_b64url_decode(body))
+        if int(payload.get("exp", 0)) < time.time():
+            return None
+        device_id = str(payload.get("device_id") or "")
+        return device_id or None
+    except Exception:
+        return None
+
+
+def _notification_snapshot_url(device_id: str, base: str | None = None) -> str | None:
+    base = _public_base_url() if base is None else base
+    if not base or device_id not in snapshots:
+        return None
+    token = _snapshot_token(device_id)
+    return (f"{base}/api/notification/snapshot/{quote(device_id, safe='')}"
+            f"?token={quote(token, safe='')}")
+
+
+def _notification_click_url() -> str | None:
+    base = _public_base_url()
+    return f"{base}/" if base else None
+
+
+def _is_gotify(url: str) -> bool:
+    return "/message" in url
+
+
+def _header_text(value: str) -> str:
+    """HTTP headers are ASCII; ntfy decodes RFC 2047 for non-English text."""
+    try:
+        value.encode("ascii")
+        return value
+    except UnicodeEncodeError:
+        encoded = base64.b64encode(value.encode()).decode()
+        return f"=?UTF-8?B?{encoded}?="
+
+
+def _ntfy_headers(title: str, body: str | None = None,
+                  click_url: str | None = None) -> dict[str, str]:
+    headers = {"Title": _header_text(title)}
+    if body is not None:
+        headers["Message"] = _header_text(body)
+    if click_url:
+        headers["Click"] = click_url
+    return headers
+
+
+def _redact_notification_url(text: str, url: str) -> str:
+    for value in (url, url.rstrip("/")):
+        if value:
+            text = text.replace(value, "<notification URL>")
+    return re.sub(
+        r"([?&](?:token|auth|apikey|key)=)[^&\s\"']+",
+        r"\1<redacted>", text, flags=re.I,
+    )
+
+
+async def post_notification(url: str, title: str, body: str,
+                            image_url: str | None = None,
+                            image_bytes: bytes | None = None,
+                            click_url: str | None = None) -> tuple[bool, str]:
     """Deliver one notification, reporting what actually happened.
 
     Gotify is detected by its /message path; anything else is treated as ntfy.
-    Returns (ok, detail) so callers can surface a real HTTP status instead of
-    failing silently into the log.
+    ntfy gets the JPEG bytes directly, so a private dashboard URL is not needed.
+    Gotify uses the signed image URL. Returns (ok, detail) so callers can surface
+    a real HTTP status instead of failing silently into the log.
     """
     try:
         async with httpx.AsyncClient(timeout=8) as client:
-            if "/message" in url:
-                resp = await client.post(
-                    url, json={"title": title, "message": body, "priority": 5})
+            if _is_gotify(url):
+                payload: dict = {"title": title, "message": body, "priority": 5}
+                notification: dict = {}
+                if click_url:
+                    notification["click"] = {"url": click_url}
+                if image_url:
+                    notification["bigImageUrl"] = image_url
+                if notification:
+                    payload["extras"] = {"client::notification": notification}
+                resp = await client.post(url, json=payload)
+            elif image_bytes:
+                headers = _ntfy_headers(title, body, click_url)
+                headers["Filename"] = "snapshot.jpg"
+                headers["Content-Type"] = "image/jpeg"
+                resp = await client.put(url, headers=headers, content=image_bytes)
+                if resp.status_code >= 300:
+                    # A server may reject the upload size or type. Send the text
+                    # alert anyway, so the event is not lost.
+                    fallback = _ntfy_headers(title, click_url=click_url)
+                    resp = await client.post(url, headers=fallback, content=body.encode())
             else:
-                resp = await client.post(
-                    url, headers={"Title": title}, content=body.encode())
+                headers = _ntfy_headers(title, click_url=click_url)
+                resp = await client.post(url, headers=headers, content=body.encode())
     except Exception as e:
-        return False, f"Could not reach {url.split('/')[2] if '//' in url else url}: {e}"
+        if "//" in url:
+            host = urlsplit(url).netloc.rsplit("@", 1)[-1]
+        else:
+            host = url.split("/", 1)[0].split("?", 1)[0]
+        message = _redact_notification_url(str(e), url)
+        return False, f"Could not reach {host}: {message}"
 
     if resp.status_code < 300:
         return True, f"HTTP {resp.status_code}"
-    return False, f"HTTP {resp.status_code} — {resp.text[:200]}"
+    detail = _redact_notification_url(resp.text[:200], url)
+    return False, f"HTTP {resp.status_code} — {detail}"
+
+
+def _event_timestamp(event: dict) -> float:
+    raw = event.get("timestamp")
+    if raw:
+        try:
+            parsed = datetime.fromisoformat(raw)
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            return parsed.timestamp()
+        except (TypeError, ValueError):
+            pass
+    return time.time()
 
 
 async def send_notification(event: dict) -> None:
@@ -438,15 +637,39 @@ async def send_notification(event: dict) -> None:
 
     device_id = event.get("device_id", "unknown")
     person = event.get("person_detected", False)
+    camera_name = (settings.get("camera_names") or {}).get(device_id) or device_id
 
     if kind == "motion":
         title = "Person Detected" if person else "Motion Detected"
-        body = f"{'Person' if person else 'Motion'} detected at camera {device_id}"
+        body = f"{'Person' if person else 'Motion'} detected at {camera_name}"
     else:
         title = "Doorbell"
-        body = f"Doorbell rang at camera {device_id}"
+        body = f"Doorbell rang at {camera_name}"
 
-    ok, detail = await post_notification(notify_url, title, body)
+    # The snapshot usually arrives just before the event. Wait briefly for one
+    # that is new enough, so an old saved image is not sent for a new event.
+    # ntfy gets the bytes directly; Gotify needs the public image URL.
+    event_time = _event_timestamp(event)
+    base_url = _public_base_url()
+    gotify = _is_gotify(notify_url)
+
+    def fresh_snapshot() -> bool:
+        return (device_id in snapshots
+                and _snapshot_times.get(device_id, 0) >= event_time - SNAPSHOT_FRESH_SECONDS)
+
+    if not gotify or base_url:
+        for _ in range(10):
+            if fresh_snapshot():
+                break
+            await asyncio.sleep(0.2)
+    snapshot = snapshots.get(device_id) if fresh_snapshot() else None
+    ok, detail = await post_notification(
+        notify_url, title, body,
+        image_url=(_notification_snapshot_url(device_id, base_url)
+                   if gotify and snapshot else None),
+        image_bytes=snapshot if not gotify else None,
+        click_url=f"{base_url}/" if base_url else None,
+    )
     if not ok:
         print(f"Notification failed: {detail}")
 
@@ -456,7 +679,8 @@ async def send_device_alert(title: str, body: str) -> None:
     notify_url = load_settings().get("notify_url", "").strip()
     if not notify_url:
         return
-    ok, detail = await post_notification(notify_url, title, body)
+    ok, detail = await post_notification(
+        notify_url, title, body, click_url=_notification_click_url())
     if not ok:
         print(f"Device alert failed: {detail}")
 
@@ -786,7 +1010,7 @@ def setup_mqtt() -> mqtt.Client:
         if (len(parts) == 6 and parts[2] == "camera"
                 and parts[4] == "snapshot" and parts[5] == "image"):
             device_id = parts[3]
-            snapshots[device_id] = msg.payload
+            store_snapshot(device_id, msg.payload)
             save_snapshot(device_id, msg.payload)
             return
 
@@ -920,6 +1144,7 @@ def setup_mqtt() -> mqtt.Client:
 
 _UNPROTECTED_PATHS = {"/api/app/status", "/api/app/login", "/api/status",
                       "/api/setup/state"}
+_UNPROTECTED_PREFIXES = ("/api/notification/snapshot/",)
 _PROTECTED_PREFIXES = ("/api/", "/ws/", "/stream/", "/recordings/", "/proxy/")
 
 
@@ -937,7 +1162,8 @@ def request_is_authorized(cookies) -> bool:
 class AuthMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
-        if path in _UNPROTECTED_PATHS or request_is_authorized(request.cookies):
+        if (path in _UNPROTECTED_PATHS or path.startswith(_UNPROTECTED_PREFIXES)
+                or request_is_authorized(request.cookies)):
             return await call_next(request)
 
         # Block protected API / streaming paths
@@ -990,6 +1216,7 @@ class SettingsRequest(BaseModel):
     record_duration: int = 60
     retention_days: int = 30
     notify_url: str = ""
+    public_url: str | None = None
     notify_on_motion: bool = True
     notify_on_ding: bool = True
     notify_on_low_battery: bool = True
@@ -1434,7 +1661,8 @@ async def check_certificate_alert() -> None:
         body = (f"The HTTPS certificate{host} expires on {when} "
                 f"({days} days left). Renew it, then restart Caddy.")
 
-    ok, detail = await post_notification(notify_url, title, body)
+    ok, detail = await post_notification(
+        notify_url, title, body, click_url=_notification_click_url())
     if not ok:
         print(f"Certificate alert failed: {detail}")
         return
@@ -1655,7 +1883,8 @@ async def setup_test_notification(req: TestNotificationRequest):
     if not url:
         raise HTTPException(400, "Enter a notification URL first")
     ok, detail = await post_notification(
-        url, "Ring Off", "Test notification — alerts are working.")
+        url, "Ring Off", "Test notification — alerts are working.",
+        click_url=_notification_click_url())
     return {"ok": ok, "detail": detail}
 
 
@@ -1926,6 +2155,21 @@ async def get_snapshot(device_id: str):
     return Response(content=data, media_type="image/jpeg",
                     headers={"Cache-Control": "no-cache"})
 
+
+@app.get("/api/notification/snapshot/{device_id}")
+async def get_notification_snapshot(device_id: str, token: str = ""):
+    """Short-lived image link for ntfy and Gotify. No login cookie needed."""
+    if _verify_snapshot_token(token) != device_id:
+        raise HTTPException(403, "Invalid or expired snapshot link")
+    data = snapshots.get(device_id)
+    if not data:
+        raise HTTPException(404, "No snapshot available")
+    return Response(
+        content=data, media_type="image/jpeg",
+        headers={"Cache-Control": "private, max-age=60",
+                 "Content-Disposition": 'inline; filename="snapshot.jpg"'},
+    )
+
 # ── Events / devices ──────────────────────────────────────────────────────────
 
 @app.get("/api/events")
@@ -1950,6 +2194,7 @@ async def get_settings():
         "record_duration":  s.get("record_duration", 60),
         "retention_days":   s.get("retention_days", 30),
         "notify_url":                s.get("notify_url", ""),
+        "public_url":                s.get("public_url", ""),
         "notify_on_motion":          s.get("notify_on_motion", True),
         "notify_on_ding":            s.get("notify_on_ding", True),
         "notify_on_low_battery":     s.get("notify_on_low_battery", True),
@@ -1966,6 +2211,13 @@ async def get_settings():
 @app.post("/api/settings")
 async def save_settings_route(req: SettingsRequest):
     current = load_settings()
+    public_url = current.get("public_url", "")
+    if req.public_url is not None:
+        candidate = req.public_url.strip()
+        normalized = _valid_public_url(candidate)
+        if candidate and not normalized:
+            raise HTTPException(400, "Enter a valid http(s) Dashboard URL")
+        public_url = normalized
     updated = {
         **current,
         "ha_url":           req.ha_url,
@@ -1975,6 +2227,7 @@ async def save_settings_route(req: SettingsRequest):
         "record_duration":  max(10, min(300, req.record_duration)),
         "retention_days":   max(0, req.retention_days),
         "notify_url":                req.notify_url,
+        "public_url":                public_url,
         "notify_on_motion":          req.notify_on_motion,
         "notify_on_ding":            req.notify_on_ding,
         "notify_on_low_battery":     req.notify_on_low_battery,

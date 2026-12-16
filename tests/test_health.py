@@ -191,7 +191,7 @@ def test_certificate_alert_uses_the_saved_notification_url_once(app, monkeypatch
     monkeypatch.setattr(app, "_https_health", lambda host: certificate_status())
     sent = []
 
-    async def fake(url, title, body):
+    async def fake(url, title, body, **kwargs):
         sent.append((url, title, body))
         return True, "HTTP 200"
 
@@ -217,7 +217,7 @@ def test_certificate_alert_uses_localhost_when_no_host_is_set(app, monkeypatch):
         seen["host"] = host
         return certificate_status()
 
-    async def fake_notification(*args):
+    async def fake_notification(*args, **kwargs):
         return True, "HTTP 200"
 
     monkeypatch.setattr(app, "_https_health", fake_health)
@@ -235,7 +235,7 @@ def test_certificate_alert_ignores_a_null_notification_url(app, monkeypatch):
     monkeypatch.setattr(app, "_https_health", lambda host: certificate_status())
     sent = []
 
-    async def fake(*args):
+    async def fake(*args, **kwargs):
         sent.append(args)
         return True, "HTTP 200"
 
@@ -248,7 +248,7 @@ def test_certificate_alert_skips_without_a_notification_url(app, monkeypatch):
     monkeypatch.setattr(app, "_https_health", lambda host: certificate_status())
     sent = []
 
-    async def fake(*args):
+    async def fake(*args, **kwargs):
         sent.append(args)
         return True, "HTTP 200"
 
@@ -263,7 +263,7 @@ def test_certificate_alert_skips_a_certificate_with_more_than_30_days(app, monke
                         lambda host: certificate_status("ok", days_left=31))
     sent = []
 
-    async def fake(*args):
+    async def fake(*args, **kwargs):
         sent.append(args)
         return True, "HTTP 200"
 
@@ -278,7 +278,7 @@ def test_certificate_alert_retries_after_a_failed_send(app, monkeypatch):
     results = iter([(False, "HTTP 500"), (True, "HTTP 200")])
     sent = []
 
-    async def fake(*args):
+    async def fake(*args, **kwargs):
         sent.append(args)
         return next(results)
 
@@ -297,7 +297,7 @@ def test_expired_certificate_alert_has_its_own_message(app, monkeypatch):
         "expired", expires_at="2026-12-01T13:08:48Z", days_left=-15))
     sent = []
 
-    async def fake(url, title, body):
+    async def fake(url, title, body, **kwargs):
         sent.append((title, body))
         return True, "HTTP 200"
 
@@ -315,7 +315,7 @@ def test_a_new_certificate_expiry_sends_a_new_alert(app, monkeypatch):
     monkeypatch.setattr(app, "_https_health", lambda host: next(statuses))
     sent = []
 
-    async def fake(*args):
+    async def fake(*args, **kwargs):
         sent.append(args)
         return True, "HTTP 200"
 
@@ -331,7 +331,7 @@ def test_certificate_alert_does_not_repeat_when_state_cannot_be_saved(app, monke
     monkeypatch.setattr(app, "_https_health", lambda host: certificate_status())
     sent = []
 
-    async def fake(*args):
+    async def fake(*args, **kwargs):
         sent.append(args)
         return True, "HTTP 200"
 

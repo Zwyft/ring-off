@@ -51,6 +51,11 @@ services:
   #   environment:
   #     - RING_OFF_HTTPS_HOST=my-host.example.com
 
+  # ── Public dashboard URL for notification images and tap links ──────────────
+  # webapp:
+  #   environment:
+  #     - RING_OFF_PUBLIC_URL=https://my-host.example.com:8443
+
   # ── WebRTC behind a reverse proxy on another machine ────────────────────────
   # webapp:
   #   environment:
