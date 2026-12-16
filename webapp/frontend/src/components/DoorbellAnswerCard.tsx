@@ -3,6 +3,7 @@ import { Bell, Mic, Play, Video } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { VideoPlayer } from '@/components/CameraCard'
+import LazyBoundary from '@/components/LazyBoundary'
 const TalkPanel = lazy(() => import('@/components/TalkPanel'))
 import { useAspect } from '@/lib/aspect'
 import { api } from '@/lib/api'
@@ -135,13 +136,15 @@ export default function DoorbellAnswerCard({ camera, latestDing }: Props) {
       )}
 
       {mode === 'talk' && (
-        <Suspense fallback={null}>
-          <TalkPanel
-            deviceId={camera.device_id}
-            cameraName={camera.name}
-            onStop={() => setMode('idle')}
-          />
-        </Suspense>
+        <LazyBoundary>
+          <Suspense fallback={null}>
+            <TalkPanel
+              deviceId={camera.device_id}
+              cameraName={camera.name}
+              onStop={() => setMode('idle')}
+            />
+          </Suspense>
+        </LazyBoundary>
       )}
     </div>
   )

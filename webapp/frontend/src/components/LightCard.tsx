@@ -7,11 +7,13 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Badge } from '@/components/ui/badge'
+import LazyBoundary from '@/components/LazyBoundary'
 import type { PreviewMode } from '@/components/LightPreview3D'
 
 // three.js is the largest part of the frontend. Keep it out of the first
 // download and fetch the 3D preview only when its box is close to the screen.
 const LightPreview3D = lazy(() => import('@/components/LightPreview3D'))
+const PREVIEW_BOX = 'h-64 w-full border-b border-border bg-[#05080d] sm:h-80'
 import { api } from '@/lib/api'
 import type { Light, LightAction, LightSchedule, LightsState } from '@/types'
 
@@ -107,7 +109,7 @@ export default function LightCard({ light: incoming }: { light: Light }) {
         setShowPreview(true)
         observer.disconnect()
       }
-    }, { rootMargin: '150px' })
+    }, { rootMargin: '0px' })
     observer.observe(host)
     return () => observer.disconnect()
   }, [])
@@ -291,19 +293,21 @@ export default function LightCard({ light: incoming }: { light: Light }) {
       {/* Simulated 3D look of the light, driven by the live state */}
       <div ref={previewRef}>
         {showPreview ? (
-          <Suspense fallback={<div className="h-64 w-full border-b border-border bg-[#05080d] sm:h-80" />}>
-            <LightPreview3D
-              online={light.online}
-              on={light.on}
-              brightness={brightness}
-              cct={cct}
-              rgbw={light.rgbw}
-              effect={light.effect}
-              mode={previewMode}
-            />
-          </Suspense>
+          <LazyBoundary fallback={<div className={`${PREVIEW_BOX} flex items-center justify-center px-4 text-center text-xs text-muted-foreground`}>Could not load the 3D preview.</div>}>
+            <Suspense fallback={<div className={PREVIEW_BOX} />}>
+              <LightPreview3D
+                online={light.online}
+                on={light.on}
+                brightness={brightness}
+                cct={cct}
+                rgbw={light.rgbw}
+                effect={light.effect}
+                mode={previewMode}
+              />
+            </Suspense>
+          </LazyBoundary>
         ) : (
-          <div className="h-64 w-full border-b border-border bg-[#05080d] sm:h-80" aria-hidden="true" />
+          <div className={PREVIEW_BOX} aria-hidden="true" />
         )}
       </div>
 

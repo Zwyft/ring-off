@@ -6,6 +6,7 @@ import { Separator } from '@/components/ui/separator'
 import CameraCard, { VideoPlayer } from '@/components/CameraCard'
 import DoorbellAnswerCard from '@/components/DoorbellAnswerCard'
 import HealthCard from '@/components/HealthCard'
+import LazyBoundary from '@/components/LazyBoundary'
 import { useAspect } from '@/lib/aspect'
 import ChimeCard from '@/components/ChimeCard'
 import LightCard from '@/components/LightCard'
@@ -35,6 +36,8 @@ const CAMERA_GRID =
 const CAMERA_LIGHT_GRID =
   'grid items-start gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,250px),1fr))]'
 
+const DESKTOP_QUERY = '(min-width: 1024px)'
+
 const SIDEBAR_TABS = [
   { key: 'events',     label: 'Events',     icon: Bell },
   { key: 'recordings', label: 'Recordings', icon: Video },
@@ -47,6 +50,7 @@ export default function Dashboard() {
   const [cameras, setCameras] = useState<Camera[]>([])
   const [loadingCams, setLoadingCams] = useState(true)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [settingsMounted, setSettingsMounted] = useState(false)
   const [toasts, setToasts] = useState<Toast[]>([])
   const [expandedCamera, setExpandedCamera] = useState<Camera | null>(null)
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>('events')
@@ -55,14 +59,23 @@ export default function Dashboard() {
   // On phones the desktop sidebar is hidden. Do not mount its panels there,
   // so the Events panel is not downloaded until the user opens it.
   const [isDesktop, setIsDesktop] = useState(() =>
-    typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches)
+    typeof window !== 'undefined' && window.matchMedia(DESKTOP_QUERY).matches)
 
   useEffect(() => {
-    const query = window.matchMedia('(min-width: 1024px)')
+    const query = window.matchMedia(DESKTOP_QUERY)
     const update = () => setIsDesktop(query.matches)
-    query.addEventListener('change', update)
-    return () => query.removeEventListener('change', update)
+    if (query.addEventListener) query.addEventListener('change', update)
+    else query.addListener(update)
+    return () => {
+      if (query.removeEventListener) query.removeEventListener('change', update)
+      else query.removeListener(update)
+    }
   }, [])
+
+  const openSettings = () => {
+    setSettingsMounted(true)
+    setSettingsOpen(true)
+  }
 
   const openMobilePanel = (tab: SidebarTab) => {
     setSidebarTab(tab)
@@ -135,7 +148,7 @@ export default function Dashboard() {
           <Button size="icon" variant="ghost" className="h-8 w-8" onClick={loadCameras} title="Refresh cameras">
             <RefreshCw className="h-4 w-4" />
           </Button>
-          <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setSettingsOpen(true)} title="Settings">
+          <Button size="icon" variant="ghost" className="h-8 w-8" onClick={openSettings} title="Settings">
             <Settings className="h-4 w-4" />
           </Button>
         </div>
@@ -177,7 +190,7 @@ export default function Dashboard() {
             <DoorbellAnswerCard camera={frontDoorCamera} latestDing={latestDing} />
           )}
 
-          <HealthCard onOpenSettings={() => setSettingsOpen(true)} />
+          <HealthCard onOpenSettings={openSettings} />
 
           <div className="mb-4 flex items-center justify-between">
             <h2 className="font-semibold text-sm text-muted-foreground uppercase tracking-widest">Cameras</h2>
@@ -267,9 +280,11 @@ export default function Dashboard() {
           <SidebarTabBar tab={sidebarTab} onSelect={setSidebarTab} />
           <div className="flex-1 overflow-y-auto">
             {isDesktop && (
-              <Suspense fallback={null}>
-                <SidebarContent tab={sidebarTab} events={events} cameras={cameras} />
-              </Suspense>
+              <LazyBoundary>
+                <Suspense fallback={null}>
+                  <SidebarContent tab={sidebarTab} events={events} cameras={cameras} />
+                </Suspense>
+              </LazyBoundary>
             )}
           </div>
 
@@ -311,9 +326,11 @@ export default function Dashboard() {
           </div>
           <SidebarTabBar tab={sidebarTab} onSelect={setSidebarTab} />
           <div className="flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)]">
-            <Suspense fallback={null}>
-              <SidebarContent tab={sidebarTab} events={events} cameras={cameras} />
-            </Suspense>
+            <LazyBoundary>
+              <Suspense fallback={null}>
+                <SidebarContent tab={sidebarTab} events={events} cameras={cameras} />
+              </Suspense>
+            </LazyBoundary>
           </div>
           <div className="shrink-0 px-4 py-3 border-t border-border text-[10px] text-muted-foreground/50">
             {APP_VERSION} · © {APP_YEAR} {APP_AUTHOR}
@@ -371,14 +388,16 @@ export default function Dashboard() {
         })}
       </div>
 
-      {settingsOpen && (
-        <Suspense fallback={null}>
-          <SettingsSheet
-            open={settingsOpen}
-            onOpenChange={setSettingsOpen}
-            onCamerasChanged={loadCameras}
-          />
-        </Suspense>
+      {settingsMounted && (
+        <LazyBoundary>
+          <Suspense fallback={null}>
+            <SettingsSheet
+              open={settingsOpen}
+              onOpenChange={setSettingsOpen}
+              onCamerasChanged={loadCameras}
+            />
+          </Suspense>
+        </LazyBoundary>
       )}
     </div>
   )

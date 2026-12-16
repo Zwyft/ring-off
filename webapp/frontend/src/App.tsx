@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useState } from 'react'
 import { api } from '@/lib/api'
+import LazyBoundary from '@/components/LazyBoundary'
 import type { AppStatus, SetupState } from '@/types'
 
 // Each screen is a separate chunk, so a phone only downloads the screen it
@@ -53,5 +54,9 @@ export default function App() {
     view = <Dashboard />
   }
 
-  return <Suspense fallback={null}>{view}</Suspense>
+  return (
+    <LazyBoundary>
+      <Suspense fallback={null}>{view}</Suspense>
+    </LazyBoundary>
+  )
 }
