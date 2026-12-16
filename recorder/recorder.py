@@ -7,6 +7,7 @@ so changes take effect immediately without restarting the container.
 
 import json
 import os
+import shutil
 import subprocess
 import threading
 import time
@@ -92,8 +93,7 @@ MIN_FREE_BYTES  = 512 * 1024 * 1024       # refuse to fill the disk completely
 def free_bytes(path: Path) -> int:
     """Free space on the recordings volume, or -1 if it cannot be determined."""
     try:
-        stat = os.statvfs(path)
-        return stat.f_bavail * stat.f_frsize
+        return shutil.disk_usage(path).free
     except OSError:
         return -1
 

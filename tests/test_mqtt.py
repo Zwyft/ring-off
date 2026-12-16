@@ -93,9 +93,10 @@ def test_availability_is_tracked(app, mqtt_handler):
     assert app._device_availability["abc123"] == "offline"
 
 
-def test_going_offline_is_reported_once(app, mqtt_handler):
+def test_going_offline_is_reported_once(app, mqtt_handler, monkeypatch):
     alerts = []
-    app.send_device_alert = lambda *a: alerts.append(a)   # schedule() closes it
+    monkeypatch.setattr(app, "send_device_alert",
+                        lambda *a: alerts.append(a))   # schedule() closes it
     mqtt_handler("ring/loc1/camera/abc123/status", "offline")
     mqtt_handler("ring/loc1/camera/abc123/status", "offline")
     assert app._device_availability["abc123"] == "offline"

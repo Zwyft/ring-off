@@ -100,9 +100,11 @@ def test_write_checks_use_the_real_filesystem(app, monkeypatch):
     assert next(c for c in result["checks"] if c["key"] == "videos")["ok"] is True
 
 
-def test_unwritable_paths_are_reported(app, monkeypatch):
+def test_unwritable_paths_are_reported(app, monkeypatch, tmp_path):
     monkeypatch.setattr(app, "_tcp_open", lambda host, port, timeout=2.0: True)
-    monkeypatch.setattr(app, "GO2RTC_CONFIG", app.Path("/proc/nope/go2rtc.yaml"))
+    blocker = tmp_path / "blocker"
+    blocker.write_text("not a directory")
+    monkeypatch.setattr(app, "GO2RTC_CONFIG", blocker / "go2rtc.yaml")
     result = get(app.setup_preflight())
     assert next(c for c in result["checks"] if c["key"] == "config")["ok"] is False
     assert result["ok"] is False

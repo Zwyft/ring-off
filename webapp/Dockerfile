@@ -21,7 +21,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -r
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY main.py aidot_lights.py ./
+COPY main.py aidot_lights.py web_push.py ./
 COPY baseus_cloud.py .
 COPY --from=frontend /version.txt ./version.txt
 COPY --from=frontend /frontend/dist ./static

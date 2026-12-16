@@ -38,8 +38,6 @@ from urllib.parse import quote, unquote, urlsplit
 import baseus_cloud
 import bcrypt
 from cryptography import x509
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import ec
 import yaml
 import docker
 import httpx
@@ -49,13 +47,17 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 import paho.mqtt.client as mqtt
-from pywebpush import WebPushException, webpush
 from ring_doorbell import Auth, Requires2FAError
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.gzip import GZipMiddleware
 
 from aidot_lights import (
     LightManager, LightError, normalize_schedule, supported_countries, valid_ip,
+)
+from web_push import (
+    PUSH_MAX_SUBSCRIPTIONS, PUSH_TTL_SECONDS, RING_OFF_VAPID_SUBJECT,
+    SubscriptionLimitError, WebPushException, WebPushService, camera_live_url,
+    camera_stream_for_device, normalize_subscription, webpush,
 )
 
 # ── Config ────────────────────────────────────────────────────────────────────
@@ -101,10 +103,6 @@ HTTPS_HEALTH_PORT = int(os.getenv("HTTPS_HEALTH_PORT", "8443"))
 RING_OFF_HTTPS_HOST = os.getenv("RING_OFF_HTTPS_HOST", "").strip()
 RING_OFF_HTTPS_PORT = int(os.getenv("RING_OFF_HTTPS_PORT", "8443"))
 RING_OFF_PUBLIC_URL = os.getenv("RING_OFF_PUBLIC_URL", "").strip().rstrip("/")
-RING_OFF_VAPID_SUBJECT = (os.getenv("VAPID_SUBJECT", "").strip()
-                         or "https://github.com")
-PUSH_MAX_SUBSCRIPTIONS = 30
-PUSH_TTL_SECONDS = 3600
 HTTPS_EXPIRY_WARN_DAYS = 30
 CERTIFICATE_ALERT_INTERVAL = 6 * 60 * 60
 # Keep a camera awake for this many seconds after a motion or doorbell alert,
@@ -193,8 +191,6 @@ SETTINGS_DEFAULTS: dict = {
 _settings_cache: dict | None = None
 _settings_mtime: float | None = None
 _settings_lock = threading.Lock()
-_push_lock = threading.Lock()
-_vapid_lock = threading.Lock()
 
 
 def load_settings() -> dict:
@@ -239,18 +235,6 @@ def _atomic_write(path: Path, text: str) -> None:
 def _sessions_path() -> Path:
     """Session store next to settings.json, or SESSIONS_FILE when set."""
     return Path(os.getenv("SESSIONS_FILE", str(SETTINGS_FILE.parent / "sessions.json")))
-
-
-def _push_subscriptions_path() -> Path:
-    """Browser push subscriptions next to settings.json."""
-    return Path(os.getenv("PUSH_SUBSCRIPTIONS_FILE",
-                         str(SETTINGS_FILE.parent / "push_subscriptions.json")))
-
-
-def _vapid_private_key_path() -> Path:
-    """Server VAPID key next to settings.json; generated on first use."""
-    return Path(os.getenv("VAPID_PRIVATE_KEY_FILE",
-                         str(SETTINGS_FILE.parent / "vapid-private.pem")))
 
 
 def save_settings(data: dict) -> None:
@@ -453,6 +437,24 @@ async def broadcast(message: dict) -> None:
 # stopped by the lifespan.
 lights = LightManager(load_settings, broadcast)
 
+# Browser web push. The service owns VAPID keys, subscriptions and delivery.
+# The aliases below preserve existing call sites and test patch points.
+push = WebPushService(
+    lambda: SETTINGS_FILE,
+    lambda path, text: _atomic_write(path, text),
+    lambda: webpush,
+    get_vapid_subject=lambda: RING_OFF_VAPID_SUBJECT,
+    get_ttl_seconds=lambda: PUSH_TTL_SECONDS,
+    get_max_subscriptions=lambda: PUSH_MAX_SUBSCRIPTIONS,
+)
+_push_lock = push.lock
+_vapid_private_key_path = push.vapid_private_key_path
+_vapid_public_key = push.public_key
+load_push_subscriptions = push.load_subscriptions
+_write_push_subscriptions = push.write_subscriptions
+clear_push_subscriptions = push.clear_subscriptions
+send_web_push = push.send_web_push
+
 # ── Push notifications ────────────────────────────────────────────────────────
 
 def _valid_public_url(value: str) -> str:
@@ -560,202 +562,6 @@ def _notification_snapshot_url(device_id: str, base: str | None = None,
 def _notification_click_url() -> str | None:
     base = _public_base_url()
     return f"{base}/" if base else None
-
-
-# ── Browser web push (VAPID + service worker) ─────────────────────────────────
-
-def _load_or_create_vapid_private_key():
-    """Return (path, key) for the server's VAPID key; create it on first use."""
-    path = _vapid_private_key_path()
-    with _vapid_lock:
-        try:
-            pem = path.read_bytes()
-        except FileNotFoundError:
-            key = ec.generate_private_key(ec.SECP256R1())
-            pem = key.private_bytes(
-                serialization.Encoding.PEM,
-                serialization.PrivateFormat.PKCS8,
-                serialization.NoEncryption(),
-            )
-            _atomic_write(path, pem.decode())
-            try:
-                os.chmod(path, 0o600)
-            except OSError:
-                pass
-        else:
-            key = serialization.load_pem_private_key(pem, password=None)
-            if (not isinstance(key, ec.EllipticCurvePrivateKey)
-                    or not isinstance(key.curve, ec.SECP256R1)):
-                raise ValueError("VAPID key must be a P-256 private key")
-        return path, key
-
-
-def _vapid_public_key() -> str:
-    """Base64url uncompressed P-256 public key for applicationServerKey."""
-    _, key = _load_or_create_vapid_private_key()
-    raw = key.public_key().public_bytes(
-        serialization.Encoding.X962,
-        serialization.PublicFormat.UncompressedPoint,
-    )
-    return _b64url_encode(raw)
-
-
-_PUSH_KEY_PATTERN = re.compile(r"^[A-Za-z0-9_\-+/]+={0,2}$")
-
-
-def _normalize_push_subscription(value: Any) -> dict | None:
-    if not isinstance(value, dict):
-        return None
-    endpoint = str(value.get("endpoint") or "").strip()
-    keys = value.get("keys")
-    if not endpoint or len(endpoint) > 2048 or not isinstance(keys, dict):
-        return None
-    try:
-        parsed = urlsplit(endpoint)
-        parsed.port
-    except ValueError:
-        return None
-    if (parsed.scheme != "https" or not parsed.hostname
-            or parsed.username or parsed.password):
-        return None
-    p256dh = str(keys.get("p256dh") or "").strip()
-    auth = str(keys.get("auth") or "").strip()
-    if not (40 <= len(p256dh) <= 200 and 8 <= len(auth) <= 100):
-        return None
-    if not (_PUSH_KEY_PATTERN.fullmatch(p256dh) and _PUSH_KEY_PATTERN.fullmatch(auth)):
-        return None
-    expiration = value.get("expirationTime")
-    if not isinstance(expiration, (int, float)) or isinstance(expiration, bool):
-        expiration = None
-    return {
-        "endpoint": endpoint,
-        "expirationTime": expiration,
-        "keys": {"p256dh": p256dh, "auth": auth},
-    }
-
-
-def load_push_subscriptions() -> list[dict]:
-    """Read stored browser push subscriptions; bad entries are ignored."""
-    try:
-        stored = json.loads(_push_subscriptions_path().read_text())
-    except (OSError, ValueError):
-        return []
-    if not isinstance(stored, list):
-        return []
-    cleaned: list[dict] = []
-    seen: set[str] = set()
-    for item in stored:
-        sub = _normalize_push_subscription(item)
-        if sub is not None and sub["endpoint"] not in seen:
-            seen.add(sub["endpoint"])
-            cleaned.append(sub)
-    return cleaned
-
-
-def _write_push_subscriptions(subscriptions: list[dict]) -> None:
-    path = _push_subscriptions_path()
-    _atomic_write(path, json.dumps(subscriptions, indent=2))
-    try:
-        os.chmod(path, 0o600)
-    except OSError:
-        pass
-
-
-def clear_push_subscriptions() -> None:
-    """Remove every subscription, e.g. after the dashboard password changes."""
-    with _push_lock:
-        try:
-            _push_subscriptions_path().unlink()
-        except FileNotFoundError:
-            pass
-        except OSError as err:
-            print(f"Could not clear browser push subscriptions: {err}")
-
-
-def _camera_stream_for_device(device_id: str) -> str | None:
-    for stream, mapped in go2rtc_streams().items():
-        if mapped == device_id:
-            return stream
-    return None
-
-
-def _camera_live_url(camera_ref: str | None) -> str:
-    if not camera_ref:
-        return "/"
-    return f"/?camera={quote(camera_ref, safe='')}&live=1"
-
-
-def _send_one_web_push(subscription: dict, payload: dict,
-                       key_path: Path) -> tuple[bool, int | None]:
-    try:
-        webpush(
-            subscription_info=subscription,
-            data=json.dumps(payload, separators=(",", ":")),
-            vapid_private_key=str(key_path),
-            vapid_claims={"sub": RING_OFF_VAPID_SUBJECT},
-            ttl=PUSH_TTL_SECONDS,
-            timeout=10,
-        )
-        return True, None
-    except WebPushException as err:
-        status = getattr(getattr(err, "response", None), "status_code", None)
-        return False, status if isinstance(status, int) else None
-    except Exception:
-        return False, None
-
-
-async def send_web_push(title: str, body: str, *, url: str = "/",
-                        kind: str = "alert", tag: str | None = None) -> tuple[int, int]:
-    """Send one browser push to every subscribed device.
-
-    Returns (sent, failed). Expired subscriptions (HTTP 404/410) are removed
-    so a phone that uninstalled the app stops receiving attempts. Endpoints are
-    treated as secrets and are never printed.
-    """
-    subscriptions = load_push_subscriptions()
-    if not subscriptions:
-        return 0, 0
-    try:
-        key_path, _ = _load_or_create_vapid_private_key()
-    except Exception as err:
-        print(f"Web push unavailable: {err}")
-        return 0, len(subscriptions)
-    payload = {
-        "title": title,
-        "body": body,
-        "url": url,
-        "kind": kind,
-        "icon": "/icons/icon-192.png",
-        "badge": "/icons/icon-192.png",
-        "timestamp": int(time.time() * 1000),
-    }
-    if tag:
-        payload["tag"] = tag
-    results = await asyncio.gather(*(
-        asyncio.to_thread(_send_one_web_push, sub, payload, key_path)
-        for sub in subscriptions
-    ))
-    sent = sum(1 for ok, _ in results if ok)
-    failed = len(subscriptions) - sent
-    dead = {sub["endpoint"]
-            for sub, (ok, status) in zip(subscriptions, results)
-            if not ok and status in (404, 410)}
-    if dead:
-        try:
-            with _push_lock:
-                current = load_push_subscriptions()
-                remaining = [s for s in current if s["endpoint"] not in dead]
-                if len(remaining) != len(current):
-                    _write_push_subscriptions(remaining)
-        except OSError as err:
-            print(f"Could not remove expired web push subscriptions: {err}")
-    if failed:
-        reasons = ", ".join(dict.fromkeys(
-            "network error" if status is None else f"HTTP {status}"
-            for ok, status in results if not ok
-        ))
-        print(f"Web push failed for {failed} subscription(s): {reasons}")
-    return sent, failed
 
 
 def _is_gotify(url: str) -> bool:
@@ -894,9 +700,10 @@ async def send_notification(event: dict) -> None:
     # camera's live view, and it does not need the snapshot image itself.
     push_task = None
     if has_web_push:
-        camera_ref = _camera_stream_for_device(device_id) or device_id
+        camera_ref = (camera_stream_for_device(device_id, go2rtc_streams())
+                      or device_id)
         push_task = asyncio.create_task(send_web_push(
-            title, body, url=_camera_live_url(camera_ref), kind=kind))
+            title, body, url=camera_live_url(camera_ref), kind=kind))
 
     if notify_url:
         # The snapshot usually arrives just before the event. Wait briefly for one
@@ -2216,28 +2023,20 @@ async def get_push_key():
 
 @app.post("/api/push/subscribe")
 async def subscribe_push(req: PushSubscriptionRequest):
-    subscription = _normalize_push_subscription(req.model_dump())
+    subscription = normalize_subscription(req.model_dump())
     if subscription is None:
         raise HTTPException(400, "Invalid push subscription")
-    with _push_lock:
-        current = load_push_subscriptions()
-        updated = [s for s in current if s["endpoint"] != subscription["endpoint"]]
-        if len(updated) >= PUSH_MAX_SUBSCRIPTIONS:
-            raise HTTPException(400, "Too many subscribed devices")
-        updated.append(subscription)
-        _write_push_subscriptions(updated)
-    return {"success": True, "subscriptions": len(updated)}
+    try:
+        count = push.add_subscription(subscription)
+    except SubscriptionLimitError as err:
+        raise HTTPException(400, str(err)) from err
+    return {"success": True, "subscriptions": count}
 
 
 @app.post("/api/push/unsubscribe")
 async def unsubscribe_push(req: PushUnsubscribeRequest):
-    endpoint = req.endpoint.strip()
-    with _push_lock:
-        current = load_push_subscriptions()
-        updated = [s for s in current if s["endpoint"] != endpoint]
-        if len(updated) != len(current):
-            _write_push_subscriptions(updated)
-    return {"success": True, "subscriptions": len(updated)}
+    count = push.remove_subscription(req.endpoint.strip())
+    return {"success": True, "subscriptions": count}
 
 
 @app.post("/api/push/test")
@@ -3245,9 +3044,11 @@ class FrontendFiles(StaticFiles):
 
     async def get_response(self, path: str, scope):
         response = await super().get_response(path, scope)
-        if path == "manifest.webmanifest":
+        # StaticFiles returns OS-native separators; match URL paths instead.
+        normalized = path.replace("\\", "/")
+        if normalized == "manifest.webmanifest":
             response.headers["Content-Type"] = "application/manifest+json"
-        if path.startswith("assets/"):
+        if normalized.startswith("assets/"):
             response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         else:
             response.headers["Cache-Control"] = "no-cache"
