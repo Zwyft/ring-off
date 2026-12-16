@@ -1,6 +1,7 @@
 """Push notification images, tap links, and signed snapshot URLs."""
 
 import asyncio
+import json
 import time
 
 import pytest
@@ -37,13 +38,14 @@ class FakeClient:
         return FakeResponse(self.put_status)
 
 
-def test_ntfy_text_notification_sends_click(app, monkeypatch):
+def test_ntfy_text_notification_sends_click_and_dashboard_action(app, monkeypatch):
     calls = []
     monkeypatch.setattr(app.httpx, "AsyncClient", lambda *a, **kw: FakeClient(calls))
 
     ok, detail = asyncio.run(app.post_notification(
         "https://ntfy.sh/topic", "Title", "Body",
-        click_url="https://dash.example/",
+        click_url="https://dash.example/snapshot.jpg",
+        action_url="https://dash.example/",
     ))
 
     assert ok and detail == "HTTP 200"
@@ -51,7 +53,9 @@ def test_ntfy_text_notification_sends_click(app, monkeypatch):
     assert method == "POST"
     assert url == "https://ntfy.sh/topic"
     assert kwargs["headers"]["Title"] == "Title"
-    assert kwargs["headers"]["Click"] == "https://dash.example/"
+    assert kwargs["headers"]["Click"] == "https://dash.example/snapshot.jpg"
+    assert kwargs["headers"]["Actions"] == (
+        "view, Open dashboard, https://dash.example/, clear=true")
     assert kwargs["content"] == b"Body"
 
 
@@ -62,7 +66,8 @@ def test_ntfy_notification_uploads_the_snapshot_bytes(app, monkeypatch):
     ok, _ = asyncio.run(app.post_notification(
         "https://ntfy.sh/topic", "Title", "Body",
         image_bytes=b"\xff\xd8jpeg",
-        click_url="https://dash.example/",
+        click_url="https://dash.example/snapshot.jpg",
+        action_url="https://dash.example/",
     ))
 
     assert ok
@@ -73,7 +78,9 @@ def test_ntfy_notification_uploads_the_snapshot_bytes(app, monkeypatch):
     assert kwargs["headers"]["Message"] == "Body"
     assert kwargs["headers"]["Filename"] == "snapshot.jpg"
     assert kwargs["headers"]["Content-Type"] == "image/jpeg"
-    assert kwargs["headers"]["Click"] == "https://dash.example/"
+    assert kwargs["headers"]["Click"] == "https://dash.example/snapshot.jpg"
+    assert kwargs["headers"]["Actions"] == (
+        "view, Open dashboard, https://dash.example/, clear=true")
     assert kwargs["content"] == b"\xff\xd8jpeg"
 
 
@@ -154,9 +161,11 @@ def test_send_notification_adds_snapshot_and_click(app, monkeypatch):
     app.store_snapshot("cam1", b"\xff\xd8jpeg")
     captured = {}
 
-    async def fake(url, title, body, image_url=None, image_bytes=None, click_url=None):
+    async def fake(url, title, body, image_url=None, image_bytes=None,
+                   click_url=None, action_url=None):
         captured.update(url=url, title=title, body=body, image_url=image_url,
-                        image_bytes=image_bytes, click_url=click_url)
+                        image_bytes=image_bytes, click_url=click_url,
+                        action_url=action_url)
         return True, "HTTP 200"
 
     monkeypatch.setattr(app, "post_notification", fake)
@@ -167,12 +176,19 @@ def test_send_notification_adds_snapshot_and_click(app, monkeypatch):
 
     assert captured["title"] == "Person Detected"
     assert "Front Door" in captured["body"]
-    assert captured["image_url"].startswith(
-        "https://dash.example:8443/api/notification/snapshot/cam1?token=")
-    assert captured["click_url"] == "https://dash.example:8443/"
+    prefix = "https://dash.example:8443/api/notification/snapshot/cam1?token="
+    assert captured["image_url"].startswith(prefix)
+    assert captured["click_url"].startswith(prefix)
+    assert captured["click_url"] != captured["image_url"]
+    assert captured["action_url"] == "https://dash.example:8443/"
+    image_token = captured["image_url"].split("?token=", 1)[1]
+    click_token = captured["click_url"].split("?token=", 1)[1]
+    image_exp = json.loads(app._b64url_decode(image_token.split(".")[0]))["exp"]
+    click_exp = json.loads(app._b64url_decode(click_token.split(".")[0]))["exp"]
+    assert click_exp - image_exp >= 80000
 
 
-def test_ntfy_send_notification_uses_bytes_without_signed_url(app, monkeypatch):
+def test_ntfy_send_notification_opens_snapshot_and_dashboard_button(app, monkeypatch):
     app.save_settings({
         **app.SETTINGS_DEFAULTS,
         "notify_url": "https://ntfy.sh/topic",
@@ -181,9 +197,10 @@ def test_ntfy_send_notification_uses_bytes_without_signed_url(app, monkeypatch):
     app.store_snapshot("cam1", b"\xff\xd8jpeg")
     captured = {}
 
-    async def fake(url, title, body, image_url=None, image_bytes=None, click_url=None):
+    async def fake(url, title, body, image_url=None, image_bytes=None,
+                   click_url=None, action_url=None):
         captured.update(image_url=image_url, image_bytes=image_bytes,
-                        click_url=click_url)
+                        click_url=click_url, action_url=action_url)
         return True, "HTTP 200"
 
     monkeypatch.setattr(app, "post_notification", fake)
@@ -193,7 +210,9 @@ def test_ntfy_send_notification_uses_bytes_without_signed_url(app, monkeypatch):
 
     assert captured["image_url"] is None
     assert captured["image_bytes"] == b"\xff\xd8jpeg"
-    assert captured["click_url"] == "https://dash.example:8443/"
+    assert captured["click_url"].startswith(
+        "https://dash.example:8443/api/notification/snapshot/cam1?token=")
+    assert captured["action_url"] == "https://dash.example:8443/"
 
 
 def test_send_notification_waits_for_a_new_snapshot(app, monkeypatch):
@@ -206,7 +225,8 @@ def test_send_notification_waits_for_a_new_snapshot(app, monkeypatch):
     app._snapshot_times["cam1"] = time.time() - 30
     captured = {}
 
-    async def fake(url, title, body, image_url=None, image_bytes=None, click_url=None):
+    async def fake(url, title, body, image_url=None, image_bytes=None,
+                   click_url=None, action_url=None):
         captured.update(image_url=image_url, image_bytes=image_bytes)
         return True, "HTTP 200"
 
@@ -231,7 +251,8 @@ def test_send_notification_does_not_send_an_old_snapshot(app, monkeypatch):
     app._snapshot_times["cam1"] = time.time() - 30
     captured = {}
 
-    async def fake(url, title, body, image_url=None, image_bytes=None, click_url=None):
+    async def fake(url, title, body, image_url=None, image_bytes=None,
+                   click_url=None, action_url=None):
         captured.update(image_url=image_url, image_bytes=image_bytes)
         return True, "HTTP 200"
 
@@ -256,9 +277,10 @@ def test_send_notification_without_a_snapshot_keeps_the_click_link(app, monkeypa
     app.snapshots.clear()
     captured = {}
 
-    async def fake(url, title, body, image_url=None, image_bytes=None, click_url=None):
+    async def fake(url, title, body, image_url=None, image_bytes=None,
+                   click_url=None, action_url=None):
         captured.update(image_url=image_url, image_bytes=image_bytes,
-                        click_url=click_url)
+                        click_url=click_url, action_url=action_url)
         return True, "HTTP 200"
 
     monkeypatch.setattr(app, "post_notification", fake)
@@ -269,6 +291,7 @@ def test_send_notification_without_a_snapshot_keeps_the_click_link(app, monkeypa
     assert captured["image_url"] is None
     assert captured["image_bytes"] is None
     assert captured["click_url"] == "https://dash.example/"
+    assert captured["action_url"] is None
 
 
 def test_send_notification_without_a_public_url_still_sends_image_bytes(app, monkeypatch):
@@ -279,9 +302,10 @@ def test_send_notification_without_a_public_url_still_sends_image_bytes(app, mon
     app.store_snapshot("cam1", b"\xff\xd8jpeg")
     captured = {}
 
-    async def fake(url, title, body, image_url=None, image_bytes=None, click_url=None):
+    async def fake(url, title, body, image_url=None, image_bytes=None,
+                   click_url=None, action_url=None):
         captured.update(image_url=image_url, image_bytes=image_bytes,
-                        click_url=click_url)
+                        click_url=click_url, action_url=action_url)
         return True, "HTTP 200"
 
     monkeypatch.setattr(app, "post_notification", fake)
@@ -292,6 +316,7 @@ def test_send_notification_without_a_public_url_still_sends_image_bytes(app, mon
     assert captured["image_url"] is None
     assert captured["image_bytes"] == b"\xff\xd8jpeg"
     assert captured["click_url"] is None
+    assert captured["action_url"] is None
 
 
 def test_public_url_setting_wins(app):
@@ -321,6 +346,9 @@ def test_public_url_env_wins_over_the_https_host(app):
     "https://dash.example:abc",
     "https://dash.example:",
     "https://dash.example:0",
+    "https://dash.example/a,b",
+    "https://dash.example/a;b",
+    "https://dash.example/a b",
 ])
 def test_invalid_public_url_is_ignored(app, value):
     app.save_settings({

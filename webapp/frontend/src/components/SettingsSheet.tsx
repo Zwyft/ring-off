@@ -376,9 +376,10 @@ export default function SettingsSheet({ open, onOpenChange, onCamerasChanged }: 
                 onChange={e => setSettings(s => s ? { ...s, public_url: e.target.value } : s)}
               />
               <p className="text-xs text-muted-foreground">
-                Used for snapshot images and tap links in push notifications.
-                ntfy uploads the image directly; Gotify loads it from this URL.
-                Leave blank to use RING_OFF_PUBLIC_URL or the HTTPS host.
+                Used for snapshot images and dashboard buttons in push notifications.
+                Tapping the notification opens the snapshot. ntfy uploads the image
+                directly; Gotify loads it from this URL. Leave blank to use
+                RING_OFF_PUBLIC_URL or the HTTPS host.
               </p>
             </div>
 

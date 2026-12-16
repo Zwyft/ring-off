@@ -2,7 +2,7 @@
 
 Ring Off kann Hinweise über **ntfy** oder **Gotify** aufs Handy schicken. Füge die URL unter **Settings → Notification URL** ein und wähle, bei welchen Ereignissen du benachrichtigt werden willst.
 
-Bewegungs- und Klingel-Hinweise enthalten das letzte Kamerabild, wenn eines verfügbar ist. Tippe auf die Nachricht, um das Dashboard zu öffnen. Setze **Dashboard URL** in den Einstellungen auf die Adresse, die dein Handy erreicht, zum Beispiel `https://mein-host:8443`. Ist das Feld leer, nutzt Ring Off `RING_OFF_PUBLIC_URL` und danach HTTPS-Host und Port. ntfy bekommt das Bild direkt. Gotify lädt es über die Dashboard URL, setze das Feld also bei Gotify.
+Bewegungs- und Klingel-Hinweise enthalten das letzte Kamerabild, wenn eines verfügbar ist. Tippe auf die Nachricht, um das Bild zu öffnen. In ntfy öffnet die Schaltfläche **Open dashboard** Ring Off. Setze **Dashboard URL** in den Einstellungen auf die Adresse, die dein Handy erreicht, zum Beispiel `https://mein-host:8443`. Ist das Feld leer, nutzt Ring Off `RING_OFF_PUBLIC_URL` und danach HTTPS-Host und Port. ntfy bekommt das Bild direkt. Gotify lädt es über die Dashboard URL, setze das Feld also bei Gotify. Aktiviere in der ntfy-App **Download attachments**, damit das Bild in der Nachricht erscheint.
 
 ## ntfy {#ntfy}
 

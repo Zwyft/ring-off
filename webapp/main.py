@@ -131,6 +131,8 @@ device_states: dict        = {}   # device_id → device info
 snapshots: dict[str, bytes]= {}   # device_id → latest JPEG bytes
 _snapshot_times: dict[str, float] = {}   # device_id → arrival time
 SNAPSHOT_FRESH_SECONDS = 2.0
+SNAPSHOT_IMAGE_TTL = 15 * 60
+SNAPSHOT_CLICK_TTL = 24 * 60 * 60
 motion_attrs: dict         = {}   # device_id → latest motion/attributes payload
 app_sessions: dict[str, float] = {}  # session token → expiry (unix seconds)
 _login_attempts: dict[str, list[float]] = {}  # client ip → recent failure times
@@ -423,7 +425,8 @@ lights = LightManager(load_settings, broadcast)
 
 def _valid_public_url(value: str) -> str:
     value = (value or "").strip().rstrip("/")
-    if not value or "?" in value or "#" in value:
+    if (not value or "?" in value or "#" in value or "," in value or ";" in value
+            or any(ch.isspace() for ch in value)):
         return ""
     try:
         parsed = urlsplit(value)
@@ -486,7 +489,7 @@ def _b64url_decode(value: str) -> bytes:
     return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
 
 
-def _snapshot_token(device_id: str, ttl: int = 900) -> str:
+def _snapshot_token(device_id: str, ttl: int = SNAPSHOT_IMAGE_TTL) -> str:
     payload = json.dumps(
         {"device_id": device_id, "exp": int(time.time()) + ttl},
         separators=(",", ":"),
@@ -512,11 +515,12 @@ def _verify_snapshot_token(token: str) -> str | None:
         return None
 
 
-def _notification_snapshot_url(device_id: str, base: str | None = None) -> str | None:
+def _notification_snapshot_url(device_id: str, base: str | None = None,
+                               ttl: int = SNAPSHOT_IMAGE_TTL) -> str | None:
     base = _public_base_url() if base is None else base
     if not base or device_id not in snapshots:
         return None
-    token = _snapshot_token(device_id)
+    token = _snapshot_token(device_id, ttl)
     return (f"{base}/api/notification/snapshot/{quote(device_id, safe='')}"
             f"?token={quote(token, safe='')}")
 
@@ -541,12 +545,15 @@ def _header_text(value: str) -> str:
 
 
 def _ntfy_headers(title: str, body: str | None = None,
-                  click_url: str | None = None) -> dict[str, str]:
+                  click_url: str | None = None,
+                  action_url: str | None = None) -> dict[str, str]:
     headers = {"Title": _header_text(title)}
     if body is not None:
         headers["Message"] = _header_text(body)
     if click_url:
         headers["Click"] = click_url
+    if action_url:
+        headers["Actions"] = f"view, Open dashboard, {action_url}, clear=true"
     return headers
 
 
@@ -563,7 +570,8 @@ def _redact_notification_url(text: str, url: str) -> str:
 async def post_notification(url: str, title: str, body: str,
                             image_url: str | None = None,
                             image_bytes: bytes | None = None,
-                            click_url: str | None = None) -> tuple[bool, str]:
+                            click_url: str | None = None,
+                            action_url: str | None = None) -> tuple[bool, str]:
     """Deliver one notification, reporting what actually happened.
 
     Gotify is detected by its /message path; anything else is treated as ntfy.
@@ -584,17 +592,19 @@ async def post_notification(url: str, title: str, body: str,
                     payload["extras"] = {"client::notification": notification}
                 resp = await client.post(url, json=payload)
             elif image_bytes:
-                headers = _ntfy_headers(title, body, click_url)
+                headers = _ntfy_headers(title, body, click_url, action_url)
                 headers["Filename"] = "snapshot.jpg"
                 headers["Content-Type"] = "image/jpeg"
                 resp = await client.put(url, headers=headers, content=image_bytes)
                 if resp.status_code >= 300:
                     # A server may reject the upload size or type. Send the text
                     # alert anyway, so the event is not lost.
-                    fallback = _ntfy_headers(title, click_url=click_url)
+                    fallback = _ntfy_headers(title, click_url=click_url,
+                                             action_url=action_url)
                     resp = await client.post(url, headers=fallback, content=body.encode())
             else:
-                headers = _ntfy_headers(title, click_url=click_url)
+                headers = _ntfy_headers(title, click_url=click_url,
+                                        action_url=action_url)
                 resp = await client.post(url, headers=headers, content=body.encode())
     except Exception as e:
         if "//" in url:
@@ -663,12 +673,17 @@ async def send_notification(event: dict) -> None:
                 break
             await asyncio.sleep(0.2)
     snapshot = snapshots.get(device_id) if fresh_snapshot() else None
+    image_url = (_notification_snapshot_url(device_id, base_url)
+                 if gotify and snapshot else None)
+    click_url = (_notification_snapshot_url(device_id, base_url, SNAPSHOT_CLICK_TTL)
+                 if snapshot and base_url else None)
+    dashboard_url = f"{base_url}/" if base_url else None
     ok, detail = await post_notification(
         notify_url, title, body,
-        image_url=(_notification_snapshot_url(device_id, base_url)
-                   if gotify and snapshot else None),
+        image_url=image_url,
         image_bytes=snapshot if not gotify else None,
-        click_url=f"{base_url}/" if base_url else None,
+        click_url=click_url or dashboard_url,
+        action_url=dashboard_url if click_url else None,
     )
     if not ok:
         print(f"Notification failed: {detail}")
