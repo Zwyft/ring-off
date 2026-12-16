@@ -165,6 +165,149 @@ def test_proxy_asks_go2rtc_only_once_the_camera_is_awake(app, ring_mqtt, monkeyp
     assert FakeGo2rtc.connected_at[0] - sent >= 0.45, "go2rtc was asked before the camera woke"
 
 
+def test_prewake_wakes_the_camera_and_releases_it_after_the_hold(app, ring_mqtt):
+    camera = ring_mqtt()
+
+    async def run():
+        wake = app.PreWake("abc", 0.3)
+        task = asyncio.create_task(wake.run())
+        await asyncio.sleep(0.15)
+        assert camera.connected.is_set()
+        assert not camera.closed.is_set()
+        await asyncio.wait_for(task, 3)
+
+    asyncio.run(run())
+    assert camera.closed.is_set()
+    assert camera.requests and camera.requests[0].startswith("DESCRIBE")
+
+
+def test_prewake_extends_the_hold_when_another_alert_arrives(app, ring_mqtt):
+    camera = ring_mqtt()
+
+    async def run():
+        wake = app.PreWake("abc", 0.25)
+        task = asyncio.create_task(wake.run())
+        await asyncio.sleep(0.15)
+        wake.extend(0.4)
+        await asyncio.sleep(0.25)      # past the first 0.25 s, inside the extension
+        assert not camera.closed.is_set()
+        await asyncio.wait_for(task, 3)
+
+    asyncio.run(run())
+    assert camera.closed.is_set()
+
+
+def test_prewake_camera_starts_once_and_extends(app, monkeypatch):
+    _streams(app)
+    calls = []
+
+    class FakeWake:
+        def __init__(self, device_id, seconds):
+            self.device_id, self.task = device_id, None
+            self.hold = type("FakeHold", (), {"close": lambda self: None})()
+            calls.append(("start", device_id, seconds))
+
+        async def run(self):
+            try:
+                await asyncio.sleep(60)
+            except asyncio.CancelledError:
+                pass
+
+        def extend(self, seconds):
+            calls.append(("extend", self.device_id, seconds))
+
+    monkeypatch.setattr(app, "PreWake", FakeWake)
+
+    async def run():
+        app.save_settings({**app.SETTINGS_DEFAULTS, "prewake_seconds": 30})
+        await app.prewake_camera("abc", extend_only=True)
+        assert calls == [], "a snapshot link must not start a cold pre-wake"
+        await app.prewake_camera("abc")
+        assert "abc" in app._prewake_holds
+        await app.prewake_camera("abc")
+        await app.prewake_camera("abc", extend_only=True)
+        assert calls == [("start", "abc", 30), ("extend", "abc", 30),
+                         ("extend", "abc", 30)]
+        await app.save_settings_route(
+            app.SettingsRequest(ha_url="", prewake_seconds=0))
+        assert app._prewake_holds == {}, "setting 0 must cancel running holds"
+
+        await app.prewake_camera("abc")
+        app.save_settings({**app.SETTINGS_DEFAULTS, "prewake_seconds": 30,
+                           "disabled_cameras": ["abc"]})
+        await app.prewake_camera("abc")
+        await app.prewake_camera("not_configured")
+        assert len(calls) == 3
+
+    asyncio.run(run())
+
+
+def test_prewake_hold_has_a_hard_cap(app, ring_mqtt, monkeypatch):
+    camera = ring_mqtt()
+    monkeypatch.setattr(app, "PREWAKE_HARD_MAX_SECONDS", 0.35)
+
+    async def run():
+        wake = app.PreWake("abc", 0.2)
+        task = asyncio.create_task(wake.run())
+        await asyncio.sleep(0.12)
+        wake.extend(5)
+        await asyncio.sleep(0.15)          # past the first 0.2 s, inside the cap
+        assert not camera.closed.is_set()
+        await asyncio.wait_for(task, 3)    # ends near 0.35 s, not after 5 s
+
+    asyncio.run(run())
+    assert camera.closed.is_set()
+
+
+def test_motion_and_ding_events_schedule_a_prewake(app, mqtt_handler, monkeypatch):
+    _streams(app)
+    app.save_settings({**app.SETTINGS_DEFAULTS, "prewake_seconds": 30})
+    calls = []
+
+    async def fake_prewake(device_id, extend_only=False):
+        calls.append(device_id)
+
+    monkeypatch.setattr(app, "prewake_camera", fake_prewake)
+
+    async def drive():
+        app._loop = asyncio.get_running_loop()
+        mqtt_handler("ring/loc1/camera/abc/motion/state", "ON")
+        mqtt_handler("ring/loc1/camera/abc/ding/state", "ON")
+        await asyncio.sleep(0.1)
+        app._loop = None
+
+    asyncio.run(drive())
+    assert calls == ["abc", "abc"]
+
+
+def test_prewake_setting_is_clamped(app):
+    asyncio.run(app.save_settings_route(
+        app.SettingsRequest(ha_url="", prewake_seconds=999)))
+    assert app.load_settings()["prewake_seconds"] == app.PREWAKE_MAX_SECONDS
+    asyncio.run(app.save_settings_route(
+        app.SettingsRequest(ha_url="", prewake_seconds=-5)))
+    assert app.load_settings()["prewake_seconds"] == 0
+
+
+def test_notification_snapshot_extends_an_active_prewake(app, monkeypatch):
+    from fastapi.testclient import TestClient
+    app.snapshots["cam1"] = b"\xff\xd8jpeg"
+    token = app._snapshot_token("cam1")
+    calls = []
+
+    def fake_schedule(coro):
+        calls.append((coro.cr_code.co_name, coro.cr_frame.f_locals))
+        coro.close()
+
+    monkeypatch.setattr(app, "schedule", fake_schedule)
+    response = TestClient(app.app).get(
+        f"/api/notification/snapshot/cam1?token={token}")
+
+    assert response.status_code == 200
+    assert calls and calls[0][0] == "prewake_camera"
+    assert calls[0][1].get("extend_only") is True
+
+
 def test_leaving_while_the_camera_wakes_stops_waking_it(app, ring_mqtt, monkeypatch):
     from fastapi.testclient import TestClient
     _streams(app)

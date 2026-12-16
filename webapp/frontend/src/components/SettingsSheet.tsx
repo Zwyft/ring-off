@@ -96,6 +96,7 @@ export default function SettingsSheet({ open, onOpenChange, onCamerasChanged }: 
         notify_on_low_battery:     settings.notify_on_low_battery,
         low_battery_threshold:     settings.low_battery_threshold,
         notify_on_connection_lost: settings.notify_on_connection_lost,
+        prewake_seconds:           settings.prewake_seconds,
         ha_entity_filter:          settings.ha_entity_filter,
         aidot_username:            settings.aidot_username,
         aidot_password:            aidotPassword || undefined,
@@ -431,6 +432,23 @@ export default function SettingsSheet({ open, onOpenChange, onCamerasChanged }: 
                   onCheckedChange={v => toggle('notify_on_connection_lost', v)}
                 />
               </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="prewake-seconds">Camera Pre-wake After Alert (seconds)</Label>
+              <Input
+                id="prewake-seconds"
+                type="number"
+                min={0}
+                max={300}
+                value={settings?.prewake_seconds ?? 30}
+                onChange={e => setSettings(s => s ? { ...s, prewake_seconds: Math.max(0, Math.min(300, parseInt(e.target.value) || 0)) } : s)}
+              />
+              <p className="text-xs text-muted-foreground">
+                After a motion or doorbell alert, keep the camera awake for this many seconds
+                so the live view starts fast when you tap it. Works even if push notifications
+                are off. Set to 0 to turn it off (0–300 s).
+              </p>
             </div>
           </div>
 

@@ -60,6 +60,7 @@ def app(tmp_path, monkeypatch):
     main._device_availability.clear()
     main._certificate_alert_sent_for = None
     main._notification_secret_cache = None
+    main._prewake_holds.clear()
     main._loop = None
 
     return main

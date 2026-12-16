@@ -32,9 +32,11 @@ const GIVE_UP_AFTER_MS = 75_000
 
 type StreamPhase = 'connecting' | 'waking' | 'failed'
 
-export function VideoPlayer({ streamName, mode: initialMode = 'webrtc' }: {
+export function VideoPlayer({ streamName, mode: initialMode = 'webrtc', poster }: {
   streamName: string
   mode?: 'webrtc' | 'mjpeg'
+  // Last snapshot, shown over the black player until the first live frame.
+  poster?: string | null
 }) {
   const rtcState = useVideoRtc()
   const rtcReady = rtcState === 'ready'
@@ -91,13 +93,24 @@ export function VideoPlayer({ streamName, mode: initialMode = 'webrtc' }: {
 
   const markPicture = useCallback(() => setHasPicture(true), [])
 
+  const posterImage = poster && !hasPicture && (
+    <img
+      key={poster}
+      src={poster}
+      alt=""
+      draggable={false}
+      onError={e => { e.currentTarget.style.display = 'none' }}
+      className="pointer-events-none absolute inset-0 z-10 h-full w-full object-cover"
+    />
+  )
+
   const status = !hasPicture && (
     <StreamStatus phase={phase} onRetry={() => setAttempt(n => n + 1)} />
   )
 
   if (mode === 'webrtc' && rtcReady) {
     return (
-      <div className="relative w-full h-full">
+      <div className="relative isolate w-full h-full">
         {/* eslint-disable-next-line @typescript-eslint/ban-ts-comment */}
         {/* @ts-ignore */}
         <video-rtc
@@ -105,9 +118,10 @@ export function VideoPlayer({ streamName, mode: initialMode = 'webrtc' }: {
           ref={playerRef}
           style={{ width: '100%', height: '100%', display: 'block' }}
         />
+        {posterImage}
         {status}
         <button
-          className="absolute bottom-2 right-2 text-[10px] text-white/50 hover:text-white/80 bg-black/50 rounded px-1.5 py-0.5 transition-colors"
+          className="absolute bottom-2 right-2 z-30 text-[10px] text-white/50 hover:text-white/80 bg-black/50 rounded px-1.5 py-0.5 transition-colors"
           title="Switch to MJPEG fallback"
           onClick={() => setMode('mjpeg')}
         >
@@ -119,15 +133,17 @@ export function VideoPlayer({ streamName, mode: initialMode = 'webrtc' }: {
 
   if (mode === 'webrtc' && rtcState === 'loading') {
     return (
-      <div className="w-full h-full flex items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-white/40" />
+      <div className="relative isolate w-full h-full flex items-center justify-center">
+        {posterImage}
+        <Loader2 className="relative z-20 h-6 w-6 animate-spin text-white/40" />
       </div>
     )
   }
 
   return (
-    <div className="relative w-full h-full">
+    <div className="relative isolate w-full h-full">
       <MjpegStream key={attempt} streamName={streamName} onPicture={markPicture} />
+      {posterImage}
       {status}
     </div>
   )
@@ -137,7 +153,7 @@ function StreamStatus({ phase, onRetry }: { phase: StreamPhase; onRetry: () => v
   return (
     <div
       role="status"
-      className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/40 px-4 text-center"
+      className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-black/40 px-4 text-center"
     >
       {phase === 'failed' ? (
         <>
@@ -239,7 +255,7 @@ export default function CameraCard({ camera, onExpand, deviceState }: Props) {
       {/* Video area */}
       <div className="relative bg-black" style={{ aspectRatio: aspect }}>
         {active ? (
-          <VideoPlayer streamName={camera.stream} />
+          <VideoPlayer streamName={camera.stream} poster={snapshotUrl} />
         ) : (
           <button
             className="relative w-full h-full flex flex-col items-center justify-center gap-3"

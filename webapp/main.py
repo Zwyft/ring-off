@@ -99,6 +99,12 @@ RING_OFF_HTTPS_PORT = int(os.getenv("RING_OFF_HTTPS_PORT", "8443"))
 RING_OFF_PUBLIC_URL = os.getenv("RING_OFF_PUBLIC_URL", "").strip().rstrip("/")
 HTTPS_EXPIRY_WARN_DAYS = 30
 CERTIFICATE_ALERT_INTERVAL = 6 * 60 * 60
+# Keep a camera awake for this many seconds after a motion or doorbell alert,
+# so a tap on the live view does not wait for the wake-up. 0 disables it.
+PREWAKE_DEFAULT_SECONDS = 30
+PREWAKE_MAX_SECONDS = 300
+# One hold can never run longer than this, even with repeated alerts.
+PREWAKE_HARD_MAX_SECONDS = 120
 
 def _app_version() -> str:
     """One version for the UI, the image and the Ring User-Agent.
@@ -156,6 +162,7 @@ SETTINGS_DEFAULTS: dict = {
     "notify_on_ding":            True,
     "notify_on_low_battery":     True,
     "low_battery_threshold":     20,
+    "prewake_seconds":           PREWAKE_DEFAULT_SECONDS,
     "notify_on_connection_lost": True,
     "app_password_hash":         "",
     "baseus_account":            "",
@@ -307,6 +314,7 @@ def save_snapshot(device_id: str, payload: bytes) -> None:
 
 def forget_device(device_id: str) -> None:
     """Drop every trace of a device the user has switched off."""
+    cancel_prewake(device_id)
     device_states.pop(device_id, None)
     motion_attrs.pop(device_id, None)
     snapshots.pop(device_id, None)
@@ -387,6 +395,8 @@ def restart_go2rtc() -> None:
 # ── Background task scheduling ────────────────────────────────────────────────
 
 def _log_task_error(future) -> None:
+    if future.cancelled():
+        return
     try:
         future.result()
     except Exception as e:
@@ -1069,12 +1079,12 @@ def setup_mqtt() -> mqtt.Client:
                     events.insert(0, event)
                     del events[MAX_EVENTS:]
                     save_events()
+                    # Auto-discover new cameras before pre-wake looks for the stream.
+                    _check_auto_discovery(device_id)
                     schedule(broadcast({"type": "event", "data": event}))
                     schedule(send_notification(event))
                     schedule(lights.on_ring_event(kind))
-
-                    # Auto-discover new cameras
-                    _check_auto_discovery(device_id)
+                    schedule(prewake_camera(device_id))
 
             # info/state: battery, WiFi, firmware
             # ring/<loc>/<camera|chime>/<device_id>/info/state
@@ -1211,6 +1221,11 @@ async def lifespan(app: FastAPI):
     yield
     certificate_task.cancel()
     await asyncio.gather(certificate_task, return_exceptions=True)
+    prewake_tasks = [entry.task for entry in _prewake_holds.values() if entry.task]
+    for entry in list(_prewake_holds.values()):
+        cancel_prewake(entry.device_id)
+    if prewake_tasks:
+        await asyncio.gather(*prewake_tasks, return_exceptions=True)
     await lights.stop()
     app.state.mqtt.loop_stop()
 
@@ -1242,6 +1257,7 @@ class SettingsRequest(BaseModel):
     notify_on_low_battery: bool = True
     low_battery_threshold: int = 20
     notify_on_connection_lost: bool = True
+    prewake_seconds: int | None = None
     ha_entity_filter: str = ""
     aidot_username: str | None = None
     aidot_password: str | None = None
@@ -2184,6 +2200,10 @@ async def get_notification_snapshot(device_id: str, token: str = ""):
     data = snapshots.get(device_id)
     if not data:
         raise HTTPException(404, "No snapshot available")
+    # A tap on the push notification opens this image first. Extend an alert's
+    # pre-wake hold if one is active, but never start a cold wake from this
+    # link: its token is valid for a day and could keep a camera awake.
+    schedule(prewake_camera(device_id, extend_only=True))
     return Response(
         content=data, media_type="image/jpeg",
         headers={"Cache-Control": "private, max-age=60",
@@ -2220,6 +2240,7 @@ async def get_settings():
         "notify_on_low_battery":     s.get("notify_on_low_battery", True),
         "low_battery_threshold":     s.get("low_battery_threshold", 20),
         "notify_on_connection_lost": s.get("notify_on_connection_lost", True),
+        "prewake_seconds":           s.get("prewake_seconds", PREWAKE_DEFAULT_SECONDS),
         "ha_entity_filter": s.get("ha_entity_filter", ""),
         "app_password_set": bool(s.get("app_password_hash")),
         "aidot_username":           s.get("aidot_username", ""),
@@ -2238,6 +2259,9 @@ async def save_settings_route(req: SettingsRequest):
         if candidate and not normalized:
             raise HTTPException(400, "Enter a valid http(s) Dashboard URL")
         public_url = normalized
+    prewake_seconds = current.get("prewake_seconds", PREWAKE_DEFAULT_SECONDS)
+    if req.prewake_seconds is not None:
+        prewake_seconds = max(0, min(PREWAKE_MAX_SECONDS, req.prewake_seconds))
     updated = {
         **current,
         "ha_url":           req.ha_url,
@@ -2253,6 +2277,7 @@ async def save_settings_route(req: SettingsRequest):
         "notify_on_low_battery":     req.notify_on_low_battery,
         "low_battery_threshold":     max(1, min(100, req.low_battery_threshold)),
         "notify_on_connection_lost": req.notify_on_connection_lost,
+        "prewake_seconds":           prewake_seconds,
         "ha_entity_filter":          req.ha_entity_filter,
     }
     lights_changed = False
@@ -2268,6 +2293,9 @@ async def save_settings_route(req: SettingsRequest):
         lights_changed |= country != current.get("aidot_country", "US")
         updated["aidot_country"] = country
     save_settings(updated)
+    if prewake_seconds <= 0:
+        for entry in list(_prewake_holds.values()):
+            cancel_prewake(entry.device_id)
     if lights_changed:
         # Reconnect in the background: the AiDot cloud can take a few seconds.
         schedule(lights.reload())
@@ -2652,6 +2680,93 @@ class RtspHold:
             except Exception:
                 pass
             self._writer = None
+
+
+class PreWake:
+    """Hold a camera awake for a short time after a motion or doorbell alert.
+
+    Opening the RTSP hold wakes the camera and starts ring-mqtt's live stream.
+    Keeping it open for a few seconds means a tap on the dashboard in that
+    window finds the camera already awake, so the first frame arrives fast.
+    """
+
+    def __init__(self, device_id: str, seconds: int):
+        self.device_id = device_id
+        self.seconds = seconds
+        self.started: float | None = None
+        self.until: float | None = None
+        self.cap_seconds = max(seconds, PREWAKE_HARD_MAX_SECONDS)
+        self.awake = False
+        self.hold = RtspHold(device_id)
+        self.task: asyncio.Task | None = None
+
+    def extend(self, seconds: int) -> None:
+        self.seconds = seconds
+        if self.started is not None and self.until is not None:
+            self.until = min(
+                max(self.until, time.monotonic() + seconds),
+                self.started + self.cap_seconds,
+            )
+
+    async def run(self) -> None:
+        try:
+            if not await self.hold.open():
+                return
+            self.awake = True
+            self.started = time.monotonic()
+            self.cap_seconds = max(self.seconds, PREWAKE_HARD_MAX_SECONDS)
+            self.until = self.started + self.seconds
+            print(f"Pre-wake holding camera {self.device_id} for {self.seconds}s")
+            while True:
+                remaining = self.until - time.monotonic()
+                if remaining <= 0:
+                    break
+                await asyncio.sleep(remaining)
+        except asyncio.CancelledError:
+            pass
+        finally:
+            self.hold.close()
+            if _prewake_holds.get(self.device_id) is self:
+                del _prewake_holds[self.device_id]
+            if self.awake:
+                print(f"Pre-wake ended for camera {self.device_id}")
+
+
+_prewake_holds: dict[str, PreWake] = {}
+
+
+async def prewake_camera(device_id: str, extend_only: bool = False) -> None:
+    """Start or extend a short wake-up hold after an alert for device_id."""
+    settings = load_settings()
+    try:
+        seconds = int(settings.get("prewake_seconds", PREWAKE_DEFAULT_SECONDS))
+    except (TypeError, ValueError):
+        seconds = PREWAKE_DEFAULT_SECONDS
+    seconds = max(0, min(PREWAKE_MAX_SECONDS, seconds))
+    if seconds <= 0:
+        return
+    if device_id in set(settings.get("disabled_cameras") or []):
+        return
+    if device_id not in go2rtc_streams().values():
+        return
+    existing = _prewake_holds.get(device_id)
+    if existing is not None and existing.task and not existing.task.done():
+        existing.extend(seconds)
+        return
+    if extend_only:
+        return
+    entry = PreWake(device_id, seconds)
+    _prewake_holds[device_id] = entry
+    entry.task = asyncio.create_task(entry.run())
+    entry.task.add_done_callback(_log_task_error)
+
+
+def cancel_prewake(device_id: str) -> None:
+    entry = _prewake_holds.pop(device_id, None)
+    if entry is not None:
+        if entry.task and not entry.task.done():
+            entry.task.cancel()
+        entry.hold.close()
 
 
 @app.websocket("/ws/video")

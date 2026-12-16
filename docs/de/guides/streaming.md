@@ -37,6 +37,14 @@ services:
       - STREAM_WAKE_TIMEOUT=90
 ```
 
+## Vorwecken nach einem Alarm {#prewake-after-an-alert}
+
+Ein Bewegungs- oder Klingelalarm kann die Kamera schon vorher wecken. Ring Off hält die Kamera danach kurze Zeit wach, damit das Live-Bild beim Tippen nicht auf das Aufwachen warten muss.
+
+Stelle **Camera Pre-wake After Alert** unter Settings → Push Notifications ein. Standard sind 30 Sekunden; 0 schaltet es aus. Es läuft bei Bewegungs- und Klingelalarmen, auch wenn Push-Benachrichtigungen dafür aus sind. Im Log der Webapp steht `Pre-wake holding camera …`, solange die Kamera wachgehalten wird.
+
+Ein Tippen auf ein Push-Snapshot verlängert ein laufendes Wachhalten. Ein Durchgang dauert nie länger als 2 Minuten, auch bei wiederholten Alarmen. Eine Akku-Kamera streamt während der ganzen Zeit. Eine längere Einstellung kostet also mehr Akku. Halte sie kurz.
+
 ## Hinter einem Reverse Proxy {#behind-a-reverse-proxy}
 
 Der Browser bekommt gesagt, dass er Port 8555 unter dem Hostnamen erreicht, mit dem du das Dashboard geöffnet hast. Das passt, solange der Proxy auf demselben Rechner wie der Stack läuft. Läuft er auf einem **anderen** Rechner, trage die IP des Docker-Hosts ein:

@@ -37,6 +37,14 @@ services:
       - STREAM_WAKE_TIMEOUT=90
 ```
 
+## Pre-wake after an alert
+
+A motion or doorbell alert can wake the camera early. Ring Off then keeps the camera awake for a short time so a tap on the live view does not wait for the wake-up.
+
+Set **Camera Pre-wake After Alert** in Settings → Push Notifications. The default is 30 seconds; 0 turns it off. It runs for motion and doorbell alerts even when push notifications for that event are off. The webapp log shows `Pre-wake holding camera …` while the hold is active.
+
+A tap on a push notification snapshot extends an active hold. One hold never lasts longer than 2 minutes, even with repeated alerts. A battery camera streams during the whole hold, so a longer time uses more battery. Keep it short.
+
 ## Behind a reverse proxy
 
 The browser is told to reach port 8555 on the host name you opened the dashboard with. That works as long as the proxy runs on the same machine as the stack. If it runs on **another** machine, set the Docker host's IP:

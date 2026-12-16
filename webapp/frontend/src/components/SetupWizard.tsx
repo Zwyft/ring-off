@@ -359,6 +359,7 @@ function AlertsStep({ onNext }: { onNext: () => void }) {
         notify_on_low_battery: settings.notify_on_low_battery,
         low_battery_threshold: settings.low_battery_threshold,
         notify_on_connection_lost: settings.notify_on_connection_lost,
+        prewake_seconds: settings.prewake_seconds,
       })
       onNext()
     } finally {

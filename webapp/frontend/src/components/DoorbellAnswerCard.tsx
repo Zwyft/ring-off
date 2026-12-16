@@ -129,7 +129,7 @@ export default function DoorbellAnswerCard({ camera, latestDing }: Props) {
       {mode === 'live' && (
         <div className="border-t border-border bg-black">
           <div className="mx-auto max-h-[60vh] w-full" style={{ aspectRatio: aspect }}>
-            <VideoPlayer streamName={camera.stream} />
+            <VideoPlayer streamName={camera.stream} poster={snapshotUrl} />
           </div>
         </div>
       )}

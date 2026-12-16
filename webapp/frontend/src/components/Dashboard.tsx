@@ -314,7 +314,12 @@ export default function Dashboard() {
                 <X className="h-4 w-4" />
               </Button>
             </div>
-            <ExpandedVideo stream={expandedCamera.stream} />
+            <ExpandedVideo
+              stream={expandedCamera.stream}
+              poster={expandedCamera.device_id && expandedCamera.has_snapshot
+                ? `/api/snapshot/${expandedCamera.device_id}`
+                : null}
+            />
           </div>
         </div>
       )}
@@ -362,12 +367,12 @@ export default function Dashboard() {
  * max-w-4xl would be taller than most screens — so it is capped at 80vh and
  * narrows to match instead of stretching.
  */
-function ExpandedVideo({ stream }: { stream: string }) {
+function ExpandedVideo({ stream, poster }: { stream: string; poster?: string | null }) {
   const aspect = useAspect(stream)
   return (
     <div className="mx-auto max-w-full"
       style={{ aspectRatio: aspect, width: `min(100%, calc(80vh * ${aspect}))` }}>
-      <VideoPlayer streamName={stream} />
+      <VideoPlayer streamName={stream} poster={poster} />
     </div>
   )
 }
