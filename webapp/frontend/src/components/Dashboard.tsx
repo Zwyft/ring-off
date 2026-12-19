@@ -1,5 +1,5 @@
 import { Fragment, Suspense, lazy, useEffect, useRef, useState } from 'react'
-import { Settings, RefreshCw, Wifi, WifiOff, Bell, PersonStanding, Video, X, Home, Loader2 } from 'lucide-react'
+import { Settings, RefreshCw, Wifi, WifiOff, Bell, PersonStanding, Video, X, Home, Loader2, LayoutDashboard, SlidersHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Separator } from '@/components/ui/separator'
@@ -16,6 +16,7 @@ const EventsFeed = lazy(() => import('@/components/EventsFeed'))
 const HAPanel = lazy(() => import('@/components/HAPanel'))
 const RecordingsPanel = lazy(() => import('@/components/RecordingsPanel'))
 const SettingsSheet = lazy(() => import('@/components/SettingsSheet'))
+const BaseusControl = lazy(() => import('@/components/BaseusControl'))
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { useEvents } from '@/hooks/useEvents'
 import { api } from '@/lib/api'
@@ -51,6 +52,7 @@ export default function Dashboard() {
   const [loadingCams, setLoadingCams] = useState(true)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [settingsMounted, setSettingsMounted] = useState(false)
+  const [view, setView] = useState<'dashboard' | 'baseus'>('dashboard')
   const [toasts, setToasts] = useState<Toast[]>([])
   const [expandedCamera, setExpandedCamera] = useState<Camera | null>(null)
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>('events')
@@ -177,6 +179,38 @@ export default function Dashboard() {
             <div className="h-3 w-3 rounded-full bg-primary" />
           </div>
           <span className="font-semibold text-base tracking-tight">Ring Off</span>
+          <div className="ml-2 flex items-center gap-0.5 rounded-lg bg-muted/50 p-0.5 sm:ml-4">
+            <button
+              type="button"
+              title="Dashboard"
+              aria-label="Dashboard"
+              aria-pressed={view === 'dashboard'}
+              onClick={() => setView('dashboard')}
+              className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors ${
+                view === 'dashboard'
+                  ? 'bg-card text-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <LayoutDashboard className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Dashboard</span>
+            </button>
+            <button
+              type="button"
+              title="Baseus controls"
+              aria-label="Baseus controls"
+              aria-pressed={view === 'baseus'}
+              onClick={() => setView('baseus')}
+              className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors ${
+                view === 'baseus'
+                  ? 'bg-card text-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Baseus</span>
+            </button>
+          </div>
         </div>
 
         <div className="flex items-center gap-2">
@@ -228,7 +262,7 @@ export default function Dashboard() {
       )}
 
       {/* Main layout */}
-      <div className="flex flex-1 overflow-hidden">
+      <div className={view === 'baseus' ? 'hidden' : 'flex flex-1 overflow-hidden'}>
 
         {/* Camera grid */}
         <main className="flex-1 overflow-y-auto p-4 pb-24 lg:p-6">
@@ -346,6 +380,20 @@ export default function Dashboard() {
           </div>
         </aside>
       </div>
+
+      {view === 'baseus' && (
+        <main className="flex-1 overflow-y-auto p-4 pb-24 lg:p-6">
+          <LazyBoundary>
+            <Suspense fallback={
+              <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" /> Loading Baseus controls…
+              </div>
+            }>
+              <BaseusControl />
+            </Suspense>
+          </LazyBoundary>
+        </main>
+      )}
 
       {/* Mobile: bottom navigation. Without it, phones had no way to reach
           events or recordings — the sidebar is hidden below lg. */}

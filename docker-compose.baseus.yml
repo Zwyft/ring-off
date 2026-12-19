@@ -1,14 +1,18 @@
 # ── Baseus cameras ────────────────────────────────────────────────────────────
 #
-# Optional. This connects Ring Off to a separate Baseus bridge
-# (https://github.com/pickeld/baseus-cam-bridge, folder given by
-# BASEUS_STACK_DIR, default ../baseus-stack).
+# Optional. This connects Ring Off to the Baseus X1 Pro Dual bridge
+# (https://github.com/Zwyft/baseus-cam-bridge, a working fork of
+# https://github.com/pickeld/baseus-cam-bridge).
+#
+# The bridge serves each camera on the Docker host. Ring Off pulls its RTSP
+# streams through go2rtc and controls PTZ/talkback through the bridge's
+# token-protected HTTP API.
 #
 # The setup wizard asks for the Baseus account and writes it into the bridge's
 # .env. Three settings make that work:
 #
 #   build         the webapp is built from ./webapp, because the Baseus sign-in
-#                 step is not in the released image
+#                 step and Baseus tab are not in the released image
 #   .env mount    the wizard writes the account where the bridge reads it
 #   src mount     the wizard signs in with the bridge's own cloud client instead
 #                 of keeping a copy of the login and the app keys
@@ -23,10 +27,14 @@
 # docker-compose.override.yml: it redefines the webapp service, and Compose
 # rejects that as a conflict.)
 #
-# Set BASEUS_STACK_DIR when the bridge is not next to this folder:
+# Defaults expect the bridge cloned next to this folder as ../baseus-stack.
+# Override these in ring-off/.env or the shell:
 #
-#   BASEUS_STACK_DIR=/srv/baseus-stack docker compose -f docker-compose.yml \
-#     -f docker-compose.override.yml -f docker-compose.baseus.yml up -d
+#   BASEUS_STACK_DIR    folder that holds the bridge's .env
+#   BASEUS_BRIDGE_SRC   folder that holds baseus_bridge/ (default: same folder)
+#   BASEUS_HOST_IP      Docker host LAN IP for host.docker.internal
+#                       (default: host-gateway)
+#   BASEUS_CONTROL_URL  override the control API URL if you move its port
 #
 # Without the bridge, the rest of Ring Off works unchanged; the wizard's Baseus
 # step then reports that the client is not mounted.
@@ -41,7 +49,16 @@ services:
       # here and the bridge reloads itself when it changes.
       - ${BASEUS_STACK_DIR:-../baseus-stack}/.env:/baseus/.env
       # The bridge's source, read-only: one Baseus client for both programs.
-      - ${BASEUS_STACK_DIR:-../baseus-stack}/src:/baseus-bridge:ro
+      - ${BASEUS_BRIDGE_SRC:-../baseus-stack}:/baseus-bridge:ro
     environment:
       - BASEUS_ENV_FILE=/baseus/.env
       - BASEUS_BRIDGE_SOURCE=/baseus-bridge
+      # The bridge serves RTSP on the Docker host; go2rtc reaches it here.
+      - BASEUS_RTSP_HOST=${BASEUS_RTSP_HOST:-host.docker.internal}
+      # Token-protected control API for PTZ and push-to-talk (port 18097).
+      - BASEUS_CONTROL_URL=${BASEUS_CONTROL_URL:-http://host.docker.internal:18097}
+    extra_hosts:
+      - "host.docker.internal:${BASEUS_HOST_IP:-host-gateway}"
+  go2rtc:
+    extra_hosts:
+      - "host.docker.internal:${BASEUS_HOST_IP:-host-gateway}"

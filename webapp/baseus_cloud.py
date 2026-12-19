@@ -35,9 +35,9 @@ def _client_class():
     return BaseusCloud
 
 
-def login_and_list_cameras(account: str, password: str,
-                           region: str = "US") -> tuple[str, list[str]]:
-    """Check the account and return (region, camera names).
+def discover_cameras(account: str, password: str,
+                     region: str = "US") -> tuple[str, list[dict]]:
+    """Check the account and return (region, cameras with name and slug).
 
     Raises BaseusError with a message that is safe to show the user.
     """
@@ -49,4 +49,6 @@ def login_and_list_cameras(account: str, password: str,
     except Exception as err:  # the bridge raises CloudError; network errors too
         raise BaseusError(str(err)) from err
 
-    return cloud.resolved_region or region.upper(), [camera.name for camera in cameras]
+    return cloud.resolved_region or region.upper(), [
+        {"name": camera.name, "slug": camera.slug} for camera in cameras
+    ]

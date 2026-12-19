@@ -36,6 +36,7 @@ from typing import Any
 from urllib.parse import quote, unquote, urlsplit
 
 import baseus_cloud
+import baseus_control
 import bcrypt
 from cryptography import x509
 import yaml
@@ -174,6 +175,7 @@ SETTINGS_DEFAULTS: dict = {
     "baseus_account":            "",
     "baseus_region":             "US",
     "baseus_terms_accepted":     "",
+    "baseus_camera_names":       {},   # go2rtc stream name → friendly name
     "setup_complete":            False,
     "ha_entity_filter":          "",   # comma-separated match terms, blank = ring,doorbell
     "camera_names":              {},   # device_id → friendly name
@@ -1260,6 +1262,10 @@ async def lifespan(app: FastAPI):
     _loop = asyncio.get_running_loop()
     ensure_go2rtc_config()
     sync_go2rtc_credentials()
+    asyncio.create_task(asyncio.to_thread(sync_baseus_streams))
+    baseus_control.BASEUS_ENV_FILE = BASEUS_ENV_FILE
+    baseus_control.manager.env_file = BASEUS_ENV_FILE
+    baseus_control.manager.start()
     adopt_existing_install()
     load_events()
     load_snapshots()
@@ -1276,6 +1282,7 @@ async def lifespan(app: FastAPI):
     if prewake_tasks:
         await asyncio.gather(*prewake_tasks, return_exceptions=True)
     await lights.stop()
+    await asyncio.to_thread(baseus_control.manager.stop)
     app.state.mqtt.loop_stop()
 
 
@@ -1564,6 +1571,16 @@ async def set_password(req: SetPasswordRequest):
 # The camera bridge keeps its account in its own environment file, so the
 # sign-in here writes it there as well as into settings.json.
 BASEUS_ENV_FILE = Path(os.getenv("BASEUS_ENV_FILE", "/baseus/.env"))
+# The Baseus bridge serves RTSP on the Docker host. go2rtc runs in a container,
+# so it reaches the host through host.docker.internal (see docker-compose.baseus.yml).
+BASEUS_RTSP_HOST = os.getenv("BASEUS_RTSP_HOST", "host.docker.internal").strip() or "host.docker.internal"
+BASEUS_RTSP_PORT = os.getenv("BASEUS_RTSP_PORT", "8554")
+# FFmpeg lets go of an RTSP input after 5 s by default. The bridge can need
+# longer to wake a sleeping camera, finish the P2P login, or reboot a stuck
+# camera before it sends the first frame. The bridge waits up to
+# BASEUS_START_TIMEOUT (300 s), so leave a margin for the handshake too.
+BASEUS_FFMPEG_TIMEOUT_DEFAULT = 330
+BASEUS_FFMPEG_TIMEOUT = os.getenv("BASEUS_FFMPEG_TIMEOUT", str(BASEUS_FFMPEG_TIMEOUT_DEFAULT))
 
 
 class BaseusEnvError(RuntimeError):
@@ -1600,6 +1617,149 @@ def write_baseus_env(account: str, password: str, region: str) -> None:
     os.chmod(BASEUS_ENV_FILE, 0o600)
 
 
+def _read_baseus_env() -> dict[str, str]:
+    """Read the bridge's account file without logging its values."""
+    try:
+        lines = BASEUS_ENV_FILE.read_text().splitlines()
+    except OSError:
+        return {}
+    values: dict[str, str] = {}
+    for line in lines:
+        if not line or line.lstrip().startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        values[key.strip()] = value.strip()
+    return values
+
+
+def _baseus_stream_name(slug: str) -> str:
+    return "baseus_" + re.sub(r"[^a-z0-9]+", "_", slug.lower()).strip("_")
+
+
+def _baseus_go2rtc_source(slug: str) -> str:
+    """The go2rtc source for one Baseus bridge stream.
+
+    Use exec directly: go2rtc redirects an ffmpeg source to exec and drops its
+    query parameters, including starttimeout, so that source always gives up
+    after 30 s. The low-latency input flags skip FFmpeg's long probe, which
+    otherwise consumes a short H.265 camera burst before decoding a frame.
+    """
+    try:
+        timeout = int(str(BASEUS_FFMPEG_TIMEOUT).strip())
+    except (TypeError, ValueError):
+        timeout = BASEUS_FFMPEG_TIMEOUT_DEFAULT
+    if timeout <= 0:
+        timeout = BASEUS_FFMPEG_TIMEOUT_DEFAULT
+    return (
+        "exec:ffmpeg -hide_banner -v info -allowed_media_types video "
+        "-fflags nobuffer+genpts -flags low_delay -fpsprobesize 0 "
+        "-analyzeduration 200000 -probesize 131072 "
+        f"-timeout {timeout * 1_000_000} -user_agent go2rtc/ffmpeg "
+        "-rtsp_flags prefer_tcp "
+        f"-i rtsp://{BASEUS_RTSP_HOST}:{BASEUS_RTSP_PORT}/{slug} "
+        "-c:v libx264 -g 50 -profile:v high -level:v 4.1 "
+        "-preset:v superfast -tune:v zerolatency -pix_fmt:v yuv420p -an "
+        "-user_agent ffmpeg/go2rtc -rtsp_transport tcp -f rtsp "
+        f"{{output}}#starttimeout={timeout}"
+    )
+
+
+def _upsert_go2rtc_stream(name: str, src: str) -> bool:
+    """Add or update one stream line; return True when the file changed."""
+    ensure_go2rtc_config()
+    lines = GO2RTC_CONFIG.read_text().splitlines(keepends=True)
+    entry = f"  {name}: {json.dumps(src)}\n"
+    line_re = re.compile(rf"^\s+{re.escape(name)}:\s*.*$")
+    changed = False
+    for i, line in enumerate(lines):
+        if line_re.match(line.rstrip("\n")):
+            if line != entry:
+                lines[i] = entry
+                changed = True
+            break
+    else:
+        anchor = next((i for i, line in enumerate(lines)
+                       if line.strip() == "streams:"), None)
+        if anchor is None:
+            lines.append("streams:\n")
+            anchor = len(lines) - 1
+        lines.insert(anchor + 1, entry)
+        changed = True
+    if changed:
+        GO2RTC_CONFIG.write_text("".join(lines))
+    return changed
+
+
+def _go2rtc_restart() -> bool:
+    """Restart go2rtc in place so it loads the updated go2rtc.yaml.
+
+    Its config is read-only and its stream API rejects exec sources, so this
+    endpoint is the supported way to apply a Baseus stream change.
+    """
+    try:
+        with httpx.Client(timeout=5) as client:
+            resp = client.post(f"{GO2RTC_URL}/api/restart")
+            return resp.status_code < 300
+    except Exception as e:
+        print(f"go2rtc restart failed: {e}")
+    return False
+
+
+def sync_baseus_streams(cameras: list[dict] | None = None) -> list[dict]:
+    """Discover Baseus cameras and add their bridge RTSP streams to go2rtc.
+
+    The Baseus bridge owns the P2P connection and serves each camera on
+    rtsp://<host>:8554/<slug>. Ring Off only needs the stream names, so this
+    runs after the wizard sign-in and on startup when an account is saved.
+    """
+    settings = load_settings()
+    if not settings.get("baseus_account"):
+        return []
+    env = _read_baseus_env()
+    account = env.get("BASEUS_ACCOUNT") or settings.get("baseus_account", "")
+    password = env.get("BASEUS_PASSWORD", "")
+    region = env.get("BASEUS_REGION") or settings.get("baseus_region", "US")
+    if not account or not password:
+        return []
+    if cameras is None:
+        try:
+            _, cameras = baseus_cloud.discover_cameras(account, password, region)
+        except baseus_cloud.BaseusError as err:
+            print(f"Baseus camera discovery failed: {err}")
+            return []
+
+    names = dict(settings.get("baseus_camera_names") or {})
+    right_streams = dict(settings.get("baseus_right_streams") or {})
+    updated = False
+    for camera in cameras:
+        slug = str(camera.get("slug") or "").strip()
+        if not slug:
+            continue
+        label = str(camera.get("name") or slug)
+        left = _baseus_stream_name(slug)
+        right_slug = f"{slug}-right"
+        right = _baseus_stream_name(right_slug)
+        updated |= _upsert_go2rtc_stream(left, _baseus_go2rtc_source(slug))
+        # The X1 Pro Dual has a second lens on <slug>-right. It gets its own
+        # go2rtc stream for the Baseus control tab; the main grid skips it.
+        updated |= _upsert_go2rtc_stream(right, _baseus_go2rtc_source(right_slug))
+        names[left] = label
+        names[right] = f"{label} (right lens)"
+        right_streams[right] = left
+    changed = False
+    if names != (settings.get("baseus_camera_names") or {}):
+        settings["baseus_camera_names"] = names
+        changed = True
+    if right_streams != (settings.get("baseus_right_streams") or {}):
+        settings["baseus_right_streams"] = right_streams
+        changed = True
+    if changed:
+        save_settings(settings)
+    if updated:
+        _go2rtc_restart()
+    return cameras
+
+
 @app.get("/api/baseus/state")
 async def baseus_state():
     settings = load_settings()
@@ -1619,10 +1779,11 @@ async def baseus_login(req: BaseusLoginRequest):
 
     try:
         region, cameras = await asyncio.to_thread(
-            baseus_cloud.login_and_list_cameras,
+            baseus_cloud.discover_cameras,
             req.account, req.password, req.region)
     except baseus_cloud.BaseusError as err:
         raise HTTPException(400, str(err)) from err
+    camera_names = [camera["name"] for camera in cameras]
 
     # Write the bridge file first: if it fails the sign-in must fail with it,
     # because an account the bridge cannot read is a half-finished setup.
@@ -1644,10 +1805,172 @@ async def baseus_login(req: BaseusLoginRequest):
     settings["baseus_terms_accepted"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     save_settings(settings)
 
+    # Add the bridge's RTSP streams to go2rtc now, so the cameras appear on the
+    # dashboard as soon as the bridge has woken them.
+    await asyncio.to_thread(sync_baseus_streams, cameras)
+
     # The bridge watches this file and restarts itself when it changes, so the
     # new account applies within a few seconds without a manual restart.
-    return {"success": True, "region": region, "cameras": cameras,
+    return {"success": True, "region": region, "cameras": camera_names,
             "bridge": "restarts with the new account within a few seconds"}
+
+
+# ── Baseus control tab ────────────────────────────────────────────────────────
+
+class BaseusSettingRequest(BaseModel):
+    key: str
+    value: Any
+
+
+class BaseusPtzRequest(BaseModel):
+    action: str
+    channel: int = 0
+    direction: int | None = None
+    x: int | None = None
+    y: int | None = None
+
+
+@app.get("/api/baseus/control/cameras")
+async def baseus_control_cameras():
+    return await asyncio.to_thread(baseus_control.manager.cameras_payload)
+
+
+@app.post("/api/baseus/control/refresh")
+async def baseus_control_refresh():
+    baseus_control.manager.refresh()
+    return await asyncio.to_thread(baseus_control.manager.cameras_payload)
+
+
+@app.post("/api/baseus/control/{slug}/set")
+async def baseus_control_set(slug: str, req: BaseusSettingRequest):
+    try:
+        return await asyncio.to_thread(baseus_control.manager.set_value,
+                                       slug, req.key, req.value)
+    except baseus_control.CameraNotFound as err:
+        raise HTTPException(404, str(err)) from err
+    except baseus_control.ControlUnavailable as err:
+        raise HTTPException(503, str(err)) from err
+    except baseus_control.ControlNotApplied as err:
+        raise HTTPException(400, str(err)) from err
+    except baseus_control.ControlError as err:
+        raise HTTPException(503, str(err)) from err
+
+
+@app.post("/api/baseus/control/{slug}/ptz")
+async def baseus_control_ptz(slug: str, req: BaseusPtzRequest):
+    try:
+        baseus_control.manager.require_camera(slug)
+    except baseus_control.CameraNotFound as err:
+        raise HTTPException(404, str(err)) from err
+    if req.channel not in (0, 1):
+        raise HTTPException(400, "Lens must be 0 (left) or 1 (right).")
+    if req.action == "direction":
+        if req.direction not in (1, 3, 5, 7):
+            raise HTTPException(400, "Direction must be 1, 3, 5 or 7.")
+        body = baseus_control.ptz_body("direction", req.channel, direction=req.direction)
+    elif req.action == "aim":
+        if req.x is None or req.y is None or req.x < 0 or req.y < 0:
+            raise HTTPException(400, "Aim needs non-negative x and y coordinates.")
+        body = baseus_control.ptz_body("aim", req.channel, x=req.x, y=req.y)
+    elif req.action in ("stop", "calibrate"):
+        body = baseus_control.ptz_body(req.action, req.channel)
+    else:
+        raise HTTPException(400, "Unknown PTZ action.")
+    try:
+        await baseus_control.bridge_post(f"/control/{slug}/ptz", json_body=body)
+    except baseus_control.BridgeError as err:
+        raise HTTPException(err.status, str(err)) from err
+    return {"success": True}
+
+
+@app.websocket("/ws/baseus-talk/{slug}")
+async def baseus_talk(websocket: WebSocket, slug: str):
+    if not request_is_authorized(websocket.cookies):
+        await websocket.close(code=1008, reason="Not authenticated")
+        return
+    await websocket.accept()
+
+    async def send_error(message: str) -> None:
+        try:
+            await websocket.send_json({"type": "error", "message": message})
+        except Exception:
+            pass
+
+    try:
+        baseus_control.manager.require_camera(slug)
+    except baseus_control.ControlError:
+        await send_error("Camera not found.")
+        await websocket.close(code=1008)
+        return
+    url, token = baseus_control.bridge_config()
+    if not token:
+        await send_error("Camera controls are not configured on the server yet.")
+        await websocket.close(code=1011)
+        return
+    talking = False
+    try:
+        try:
+            first = await asyncio.wait_for(websocket.receive(), timeout=10.0)
+        except asyncio.TimeoutError:
+            await send_error("Push-to-talk did not start.")
+            await websocket.close(code=1008)
+            return
+        if first.get("type") == "websocket.disconnect":
+            return
+        try:
+            start = json.loads(first.get("text") or "{}")
+        except ValueError:
+            start = {}
+        if not isinstance(start, dict) or start.get("type") != "start":
+            await send_error("Push-to-talk did not start.")
+            await websocket.close(code=1008)
+            return
+        timeout = httpx.Timeout(10.0, connect=3.0)
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            await baseus_control.bridge_post_client(
+                client, url, token, f"/control/{slug}/talk/start")
+            talking = True
+            await websocket.send_json({"type": "ready"})
+            while True:
+                message = await websocket.receive()
+                if message.get("type") == "websocket.disconnect":
+                    break
+                text = message.get("text")
+                if text is not None:
+                    try:
+                        command = json.loads(text)
+                    except ValueError:
+                        continue
+                    if isinstance(command, dict) and command.get("type") == "stop":
+                        break
+                    if isinstance(command, dict) and command.get("type") == "ping":
+                        await websocket.send_json({"type": "pong"})
+                    continue
+                data = message.get("bytes")
+                if not data:
+                    continue
+                alaw = baseus_control.pcm16le_to_alaw(data)
+                if not alaw:
+                    continue
+                await baseus_control.bridge_post_client(
+                    client, url, token, f"/control/{slug}/talk/audio", content=alaw)
+    except WebSocketDisconnect:
+        pass
+    except baseus_control.BridgeError as err:
+        await send_error(str(err))
+    except Exception:
+        await send_error("Push-to-talk stopped unexpectedly.")
+    finally:
+        if talking:
+            try:
+                await baseus_control.bridge_post(
+                    f"/control/{slug}/talk/stop", content=b"", timeout=3.0)
+            except Exception:
+                pass
+        try:
+            await websocket.close()
+        except Exception:
+            pass
 
 
 # ── Status ────────────────────────────────────────────────────────────────────
@@ -2152,7 +2475,10 @@ async def get_cameras():
     # available regardless of whether anyone is currently streaming.
     sync_go2rtc_credentials()
     yaml_device_ids = go2rtc_streams()
-    friendly_names = load_settings().get("camera_names") or {}
+    settings = load_settings()
+    friendly_names = settings.get("camera_names") or {}
+    baseus_names = settings.get("baseus_camera_names") or {}
+    baseus_right = settings.get("baseus_right_streams") or {}
 
     try:
         async with httpx.AsyncClient(timeout=5) as client:
@@ -2160,6 +2486,8 @@ async def get_cameras():
             streams = resp.json()
             cameras = []
             for name, info in streams.items():
+                if name in baseus_right:
+                    continue  # right-lens stream belongs to the control tab only
                 device_id = yaml_device_ids.get(name)
                 if not device_id and isinstance(info, dict):
                     for p in info.get("producers", []):
@@ -2170,6 +2498,7 @@ async def get_cameras():
                 cameras.append({
                     "id": name,
                     "name": (friendly_names.get(device_id) if device_id else None)
+                            or baseus_names.get(name)
                             or name.replace("_", " ").title(),
                     "stream": name,
                     "device_id": device_id,

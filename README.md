@@ -16,6 +16,7 @@ Self-hosted Ring doorbell management: live camera streams, motion & doorbell eve
 |---|---|
 | Ring Video Doorbell 3 | ✅ Tested |
 | Ring Video Doorbell (2nd Gen) | ✅ Reported working by a user |
+| Baseus Security X1 Pro Dual | ✅ Through the separate [Baseus bridge](https://github.com/Zwyft/baseus-cam-bridge) |
 
 Other Ring cameras that work with [ring-mqtt](https://github.com/tsightler/ring-mqtt) should work too — battery cameras, wired doorbells, and indoor/outdoor cameras. If you've tested another model, feel free to open a PR.
 
@@ -37,6 +38,7 @@ Other Ring cameras that work with [ring-mqtt](https://github.com/tsightler/ring-
 - **Ring login in the UI** — OAuth2 with 2FA support, no manual config file editing
 - **Home Assistant panel** — browse Ring-related HA entities directly from the dashboard
 - **Linkind / AiDot lights** — control Linkind bulbs from the same dashboard: power, brightness, white temperature, colour, AiDot effect presets (including Flame), schedules, and turn-on triggers for Ring motion and doorbell events
+- **Baseus X1 Pro Dual (optional)** — a separate Baseus tab with dual-lens live view, local zoom and drag pan, PTZ, tap-to-aim, calibration, hold-to-talk and camera settings, through the [Baseus bridge](https://github.com/Zwyft/baseus-cam-bridge). The main camera grid is unchanged
 - **NAS-ready** — point the recordings folder at your NAS with a two-line override
 - **Works on phones** — responsive layout with a bottom navigation bar
 - **Multi-arch Docker images** — runs on x86-64 and Raspberry Pi (arm64)
@@ -259,32 +261,66 @@ docker compose restart go2rtc webapp
 
 ## Baseus cameras (optional)
 
-Ring Off can also show Baseus X1 Pro cameras, through a separate bridge
-([baseus-cam-bridge](https://github.com/pickeld/baseus-cam-bridge)). Build that
-project first: it serves each camera as RTSP, and Ring Off pulls those streams.
+Ring Off can also show and control Baseus X1 Pro Dual cameras through a
+separate bridge: [Zwyft/baseus-cam-bridge](https://github.com/Zwyft/baseus-cam-bridge).
+It is the working X1 Pro Dual fork of
+[pickeld/baseus-cam-bridge](https://github.com/pickeld/baseus-cam-bridge) with
+dual-lens RTSP, cloud P2P wake, short-burst replay, local controls and a
+control API. See the bridge README for install steps, troubleshooting and the
+FAQ.
 
-`docker-compose.baseus.yml` in this repository holds the three settings the
-sign-in needs: a local webapp build, the bridge's `.env` mounted so the wizard
-can write the account, and the bridge's source mounted read-only so the wizard
-signs in with the bridge's own cloud client.
+`docker-compose.baseus.yml` in this repository holds the settings the sign-in
+and control tab need: a local webapp build, the bridge's `.env` mounted so the
+wizard can write the account and the webapp can read the control token, the
+bridge's source mounted read-only so the wizard signs in with the bridge's own
+cloud client, and the host mapping go2rtc and the webapp use to reach the
+bridge.
+
+Build the bridge first, copy its `.env.example` to `.env`, and set
+`BASEUS_ACCOUNT`, `BASEUS_PASSWORD` and a long random `BASEUS_CONTROL_TOKEN`.
+This example keeps the bridge next to Ring Off as `../baseus-stack`, which is
+the default path:
 
 ```bash
+git clone https://github.com/Zwyft/baseus-cam-bridge.git ../baseus-stack
+cp ../baseus-stack/.env.example ../baseus-stack/.env
+# edit ../baseus-stack/.env
+
+cp docker-compose.override.yml.example docker-compose.override.yml
 docker compose -f docker-compose.yml -f docker-compose.override.yml \
-  -f docker-compose.baseus.yml up -d
+  -f docker-compose.baseus.yml up -d --build
 ```
 
 Name `docker-compose.override.yml` here as well: Compose loads it by itself
-only when no `-f` is given. Set `BASEUS_STACK_DIR` if the bridge is not in
-`../baseus-stack`:
+only when no `-f` is given. If the bridge is elsewhere, set `BASEUS_STACK_DIR`
+(the folder with `.env`) and `BASEUS_BRIDGE_SRC` (the folder with
+`baseus_bridge/`). If `host.docker.internal` cannot reach this Docker host from
+the containers, add your host LAN IP to `ring-off/.env`:
 
 ```bash
-BASEUS_STACK_DIR=/srv/baseus-stack docker compose -f docker-compose.yml \
-  -f docker-compose.override.yml -f docker-compose.baseus.yml up -d
+# ring-off/.env
+BASEUS_HOST_IP=192.168.1.50
 ```
 
-Then sign in from the setup wizard: **Settings → Run setup again → Baseus**. The
-account is saved in the bridge's `.env` and the bridge restarts itself to use
-it. Baseus video quality and reliability still depend on that project.
+Open the **Baseus** tab in the top bar. It has two lens panels, local 1x–8x
+zoom with drag pan, PTZ hold-and-release, stop, tap-to-aim and calibrate,
+hold-to-talk, and settings for camera/display, light and night vision, audio,
+detection and tracking, patrol and auto response. PTZ and talkback use the
+bridge's token-protected API; settings use the account MQTT broker and wait
+for the camera to confirm. The main dashboard camera grid is unchanged, and
+right-lens streams stay off the main grid.
+
+You can also sign in from the setup wizard: **Settings → Run setup again →
+Baseus**. The account is saved in the bridge's `.env`. If the bridge still uses
+the old account, recreate its container so Docker reloads the env file:
+
+```bash
+cd ../baseus-stack
+docker compose up -d --force-recreate
+```
+
+See the [Baseus bridge README](https://github.com/Zwyft/baseus-cam-bridge#troubleshooting)
+for the short-burst video loop, right-lens limits, troubleshooting and FAQ.
 
 ---
 
